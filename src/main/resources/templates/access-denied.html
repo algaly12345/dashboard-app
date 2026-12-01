@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('غير مصرّح')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('access')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'غير مصرّح')}"></div>
+
+        <div class="content">
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+            <div class="card section-card text-center py-5" style="max-width:560px;margin:40px auto">
+                <div style="font-size:2.5rem"><i class="bi bi-shield-lock"></i></div>
+                <h5 class="mt-2">ليست لديك صلاحية لهذه الصفحة</h5>
+                <p class="text-muted mb-3">تواصل مع مدير النظام لمنحك الصلاحية المناسبة.
+                    <span th:if="${need != null}"><br><code th:text="${need}" dir="ltr"></code></span></p>
+                <a class="btn btn-gold" th:href="@{/dashboard}">العودة للرئيسية</a>
+            </div>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

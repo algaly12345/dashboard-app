@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('إعدادات المطابقة')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault-matches')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'إعدادات المطابقة')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h1 class="vx-title">إعدادات المطابقة</h1>
+                <div th:replace="~{fragments/vault-common :: tabs('settings')}"></div>
+            </div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+
+            <div class="alert alert-info py-2 px-3 small">الغرض والمدينة شرطان أساسيان: بدونهما لا توجد مطابقة. بقية المعايير لها وزن، ومجموع النقاط من 100 (تُحتسب نسبةً إلى مجموع الأوزان). معيار لم يحدده الطلب يأخذ وزنه كاملًا.</div>
+            <form method="post" th:action="@{/vault/matches/settings}" class="card section-card" style="max-width:680px">
+                <div class="row g-3">
+                    <div class="col-md-6" th:each="k : ${keys}"><label class="form-label" th:text="${k[1]}"></label>
+                        <input type="number" min="0" max="100" class="form-control" th:name="${k[0]}" th:value="${vals[k[0]]}"></div>
+                </div>
+                <div class="mt-3"><button type="submit" class="btn btn-gold">حفظ</button>
+                    <a class="btn btn-outline-secondary" th:href="@{/vault/matches}">رجوع</a></div>
+            </form>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

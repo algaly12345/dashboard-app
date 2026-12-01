@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<head>
+<title>ذاكرة العقار - السجلات</title>
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+</head>
+<body>
+<div class="vwrap">
+  <div class="vtop">
+    <h1>سجلات ذاكرة العقار</h1>
+    <div th:replace="~{fragments/vault-common :: tabs('items')}"></div>
+  </div>
+  <div th:if="${flash}" class="vflash" th:text="${flash}"></div>
+  <th:block th:if="${tableMissing}"><div th:replace="~{fragments/vault-common :: missing}"></div></th:block>
+  <th:block th:unless="${tableMissing}">
+    <form class="filters" method="get" th:action="@{/vault/items}">
+      <input type="text" name="q" th:value="${q}" placeholder="بحث: عميل، جوال، ملاحظة، مسوّق...">
+      <select name="status"><option value="">كل الحالات</option>
+        <option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fStatus}"></option></select>
+      <select name="kind"><option value="">عقار وطلب</option>
+        <option th:each="e : ${kindMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fKind}"></option></select>
+      <select name="purpose"><option value="">بيع وإيجار</option>
+        <option th:each="e : ${purposeMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fPurpose}"></option></select>
+      <select name="categoryId"><option value="">كل التصنيفات</option>
+        <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.label}" th:selected="${fCategory!=null and c.id==fCategory}"></option></select>
+      <select name="regionId"><option value="">كل المناطق</option>
+        <option th:each="r : ${regions}" th:value="${r.id}" th:text="${r.label}" th:selected="${fRegion!=null and r.id==fRegion}"></option></select>
+      <select name="due"><option value="">كل المتابعات</option>
+        <option value="overdue" th:selected="${fDue=='overdue'}">متأخرة</option>
+        <option value="today" th:selected="${fDue=='today'}">اليوم</option>
+        <option value="week" th:selected="${fDue=='week'}">خلال 7 أيام</option></select>
+      <select name="sort">
+        <option value="new" th:selected="${fSort=='new'}">الأحدث</option>
+        <option value="old" th:selected="${fSort=='old'}">الأقدم</option>
+        <option value="follow" th:selected="${fSort=='follow'}">أقرب متابعة</option></select>
+      <button class="btn" type="submit">تصفية</button>
+      <a class="btn ghost" th:href="@{/vault/items}">مسح</a>
+    </form>
+    <div class="vcard">
+      <div style="margin-bottom:8px;color:#6b7694">الإجمالي: <b th:text="${total}"></b></div>
+      <table class="vt">
+        <thead><tr><th>#</th><th>النوع</th><th>الحالة</th><th>العقار / الطلب</th><th>الموقع</th><th>المساحة</th><th>السعر</th><th>العميل</th><th>المسوّق</th><th>المتابعة</th></tr></thead>
+        <tbody>
+          <tr th:each="r : ${rows}">
+            <td><a th:href="@{/vault/items/{id}(id=${r.id})}" th:text="${r.id}"></a></td>
+            <td><span th:text="${r.kindLabel}"></span><br><small th:text="${r.purposeLabel}"></small></td>
+            <td><span class="badge" th:classappend="'st-'+${r.status}" th:text="${r.statusLabel}"></span></td>
+            <td th:text="${r.category}"></td>
+            <td><span th:text="${r.city}"></span><br><small th:text="${r.districts}"></small></td>
+            <td th:text="${r.area}"></td>
+            <td th:text="${r.price}"></td>
+            <td><span th:text="${r.clientName} ?: '—'"></span><br><small th:text="${r.clientPhone}"></small></td>
+            <td><span th:text="${r.brokerName}"></span></td>
+            <td th:class="${r.overdue}?'overdue'" th:text="${r.followUp} ?: '—'"></td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(rows)}"><td colspan="10" class="empty">لا توجد سجلات مطابقة</td></tr>
+        </tbody>
+      </table>
+      <div class="pager">
+        <a class="btn ghost" th:unless="${first}" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page-1})}">السابق</a>
+        <span>صفحة <b th:text="${page+1}"></b> من <b th:text="${pages}"></b></span>
+        <a class="btn ghost" th:unless="${last}" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page+1})}">التالي</a>
+      </div>
+    </div>
+  </th:block>
+</div>
+</body>
+</html>

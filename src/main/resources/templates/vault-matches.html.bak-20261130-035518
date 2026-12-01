@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('المطابقة الذكية')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault-matches')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'المطابقة الذكية')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+<style>.vx .score{display:inline-block;min-width:44px;text-align:center;padding:4px 8px;border-radius:10px;font-weight:700;color:#fff;background:#7B879E}
+.vx .score.hi{background:#1E9E58}
+.vx .score.mid{background:#2F6BFF}
+.vx .score.lo{background:#E0A31A}
+.vx .side{min-width:210px}
+.vx .side small{color:#6b7694}
+.vx .pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#eef1f7;font-size:11px;margin:1px}
+.vx .acts form{display:inline}
+.vx .acts button{padding:4px 9px;font-size:12px}</style>
+
+  <div class="vtop">
+    <h1>المطابقة الذكية</h1>
+    <div th:replace="~{fragments/vault-common :: tabs('matches')}"></div>
+  </div>
+  <div th:if="${flash}" class="vflash" th:text="${flash}"></div>
+  <th:block th:if="${tableMissing}">
+    <div class="vcard empty"><h3>جدول vault_matches غير موجود</h3>
+      <p>نفّذ ملف <code>vault_matches.sql</code> في phpMyAdmin على قاعدة <code>abaad_db</code>.</p></div>
+  </th:block>
+  <th:block th:unless="${tableMissing}">
+    <div class="vbanner">المطابقات للإدارة فقط. المسؤول من الداشبورد هو من يتواصل مع الطرفين. آخر تشغيل: <b th:text="${lastRun}"></b> · يعمل تلقائيًا كل 10 دقائق.
+      <form method="post" th:action="@{/vault/matches/run}" style="display:inline;margin-inline-start:12px"><button class="btn btn-gold btn-sm" type="submit">تشغيل الآن</button></form>
+      <a th:href="@{/vault/matches/settings}" style="margin-inline-start:12px">إعدادات المطابقة</a> · <a th:href="@{/vault/matches/diagnostics}">تشخيص الأعمدة</a></div>
+    <div class="vgrid g4" style="margin-bottom:16px">
+      <div class="vcard kpi"><div class="lbl">مطابقات جديدة اليوم</div><div class="val" th:text="${mc.today}"></div></div>
+      <div class="vcard kpi"><div class="lbl">مطابق (85+) بانتظار الإجراء</div><div class="val" th:text="${mc.exact}"></div></div>
+      <div class="vcard kpi"><div class="lbl">لم يُتعامل معها</div><div class="val" th:text="${mc.fresh}"></div></div>
+      <div class="vcard kpi"><div class="lbl">انتهت بصفقة</div><div class="val" th:text="${mc.done}"></div></div>
+    </div>
+    <div class="vgrid g4" style="margin-bottom:16px">
+      <div class="vcard kpi" th:each="e : ${statusMap}"><div class="lbl" th:text="${e.value}"></div><div class="val" th:text="${counts[e.key]}"></div></div>
+    </div>
+    <form class="filters" method="get" th:action="@{/vault/matches}">
+      <input type="text" name="q" th:value="${q}" placeholder="بحث: عميل، جوال، وصف...">
+      <select name="status"><option value="">النشطة (بدون المستبعدة)</option>
+        <option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fStatus}"></option></select>
+      <select name="kind"><option value="">طلبات وعقارات</option>
+        <option value="request" th:selected="${fKind=='request'}">عنصر طلب (نبحث له عن عقار)</option>
+        <option value="offer" th:selected="${fKind=='offer'}">عنصر عقار (نبحث له عن طالب)</option></select>
+      <select name="grade"><option value="">مطابق وشبيه</option>
+        <option value="exact" th:selected="${fGrade=='exact'}">مطابق فقط</option>
+        <option value="similar" th:selected="${fGrade=='similar'}">شبيه فقط</option></select>
+      <button class="btn btn-gold btn-sm" type="submit">تصفية</button>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/vault/matches}">مسح</a>
+    </form>
+    <div class="vcard">
+      <div style="margin-bottom:8px;color:#6b7694">الإجمالي: <b th:text="${total}"></b></div>
+      <table class="data-table">
+        <thead><tr><th>الدرجة</th><th>عنصر الذاكرة</th><th>الطرف المقابل</th><th>أسباب المطابقة</th><th>الحالة</th><th>إجراء</th></tr></thead>
+        <tbody>
+          <tr th:each="r : ${rows}">
+            <td><span class="score" th:classappend="${r.grade=='exact'}?'hi':'lo'" th:text="${r.score}"></span><br><span class="badge-pill" th:classappend="'st-'+${r.grade}" th:text="${r.gradeLabel}"></span></td>
+            <td class="side">
+              <a th:href="@{/vault/items/{id}(id=${r.item_id})}"><b th:text="${r.kind=='request'?'طلب':'عقار'}+' #'+${r.item_id}"></b></a><br>
+              <span th:text="${r.client_name} ?: '—'"></span>
+              <small th:text="${r.client_phone}"></small>
+              <a th:if="${r.clientWa}" th:href="'https://wa.me/'+${r.clientWa}" target="_blank" rel="noopener">واتساب</a><br>
+              <small>المسوّق: <span th:text="${r.broker_name} ?: '—'"></span></small>
+            </td>
+            <td class="side">
+              <span class="pill" th:text="${r.cpLabel}"></span> <small th:text="'#'+${r.counterpart_id}"></small><br>
+              <span th:text="${r.summary}"></span><br>
+              <small th:text="${r.contact_name}"></small> <small th:text="${r.contact_phone}"></small>
+              <a th:if="${r.contactWa}" th:href="'https://wa.me/'+${r.contactWa}" target="_blank" rel="noopener">واتساب</a>
+            </td>
+            <td><small th:text="${r.reasons}"></small></td>
+            <td><span class="badge-pill badge-tour" th:text="${r.statusLabel}"></span></td>
+            <td class="acts">
+              <form method="post" th:action="@{/vault/matches/{id}/status(id=${r.id})}"><input type="hidden" name="status" value="contacted"><button class="btn btn-outline-secondary btn-sm" type="submit">تم التواصل</button></form>
+              <form method="post" th:action="@{/vault/matches/{id}/status(id=${r.id})}"><input type="hidden" name="status" value="done"><button class="btn btn-outline-secondary btn-sm" type="submit">منتهية</button></form>
+              <form method="post" th:action="@{/vault/matches/{id}/status(id=${r.id})}"><input type="hidden" name="status" value="dismissed"><button class="btn btn-outline-secondary btn-sm" type="submit">استبعاد</button></form>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(rows)}"><td colspan="6" class="empty">لا توجد مطابقات بعد. اضغط «تشغيل الآن» أو انتظر الدورة التالية.</td></tr>
+        </tbody>
+      </table>
+      <div class="pager">
+        <a class="btn btn-outline-secondary btn-sm" th:unless="${first}" th:href="@{/vault/matches(q=${q},status=${fStatus},kind=${fKind},grade=${fGrade},page=${page-1})}">السابق</a>
+        <span>صفحة <b th:text="${page+1}"></b> من <b th:text="${pages}"></b></span>
+        <a class="btn btn-outline-secondary btn-sm" th:unless="${last}" th:href="@{/vault/matches(q=${q},status=${fStatus},kind=${fKind},grade=${fGrade},page=${page+1})}">التالي</a>
+      </div>
+    </div>
+  </th:block>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

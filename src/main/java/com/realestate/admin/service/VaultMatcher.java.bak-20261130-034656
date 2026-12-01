@@ -1,0 +1,117 @@
+package com.realestate.admin.service;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Pure scoring logic for the smart match feature. No Spring, no database. */
+public final class VaultMatcher {
+
+    public static final int THRESHOLD = 60;
+
+    private VaultMatcher() { }
+
+    /** A normalized description of a property or a request. Null means unknown. */
+    public static final class Spec {
+        public String purpose;          // "sale" | "rent"
+        public Long categoryId;
+        public String city;             // normalized name
+        public Set<String> districts = new HashSet<>();   // normalized names
+        public Double areaMin, areaMax, priceMin, priceMax;
+        public Long userId;
+    }
+
+    public static final class Result {
+        public final int score;
+        public final List<String> reasons;
+        Result(int score, List<String> reasons) { this.score = score; this.reasons = reasons; }
+    }
+
+    /** Returns null when the pair is rejected or scores below the threshold. */
+    public static Result score(Spec a, Spec b) {
+        if (a.userId != null && a.userId.equals(b.userId)) return null;
+        List<String> why = new ArrayList<>();
+        double total = 0;
+
+        // purpose (20): hard filter
+        if (a.purpose != null && b.purpose != null) {
+            if (!a.purpose.equals(b.purpose)) return null;
+            total += 20; why.add("نفس الغرض");
+        } else total += 10;
+
+        // category (25): hard filter
+        if (a.categoryId != null && b.categoryId != null) {
+            if (!a.categoryId.equals(b.categoryId)) return null;
+            total += 25; why.add("نفس التصنيف");
+        } else total += 12.5;
+
+        // city (20): hard filter
+        if (a.city != null && b.city != null) {
+            if (!a.city.equals(b.city)) return null;
+            total += 20; why.add("نفس المدينة");
+        } else total += 10;
+
+        // districts (10)
+        if (!a.districts.isEmpty() && !b.districts.isEmpty()) {
+            boolean hit = false;
+            for (String d : a.districts) if (b.districts.contains(d)) { hit = true; break; }
+            if (hit) { total += 10; why.add("حي مطابق"); }
+        } else total += 5;
+
+        // area (15): reject if both known and far apart
+        double area = rangeFit(a.areaMin, a.areaMax, b.areaMin, b.areaMax, 0.2, 0.5);
+        if (area < 0) return null;
+        total += 15 * area;
+        if (area == 1.0 && known(a.areaMin, a.areaMax) && known(b.areaMin, b.areaMax)) why.add("مساحة ضمن النطاق");
+        else if (area == 0.5 && known(a.areaMin, a.areaMax) && known(b.areaMin, b.areaMax)) why.add("مساحة قريبة");
+
+        // price (10)
+        double price = rangeFit(a.priceMin, a.priceMax, b.priceMin, b.priceMax, 0.15, 0.5);
+        if (price < 0) return null;
+        total += 10 * price;
+        if (price == 1.0 && known(a.priceMin, a.priceMax) && known(b.priceMin, b.priceMax)) why.add("سعر ضمن الميزانية");
+        else if (price == 0.5 && known(a.priceMin, a.priceMax) && known(b.priceMin, b.priceMax)) why.add("سعر قريب");
+
+        int s = (int) Math.round(total);
+        return s >= THRESHOLD ? new Result(s, why) : null;
+    }
+
+    private static boolean known(Double min, Double max) {
+        return (min != null && min > 0) || (max != null && max > 0);
+    }
+
+    /**
+     * 1.0 overlap, 0.5 near (gap within tol), 0 gap within rejectAbove, -1 reject, 0.5 if unknown.
+     * Gap is relative to the smaller range upper bound.
+     */
+    static double rangeFit(Double aMin, Double aMax, Double bMin, Double bMax, double tol, double rejectAbove) {
+        if (!known(aMin, aMax) || !known(bMin, bMax)) return 0.5;
+        double aLo = pos(aMin) ? aMin : aMax, aHi = pos(aMax) ? aMax : aMin;
+        double bLo = pos(bMin) ? bMin : bMax, bHi = pos(bMax) ? bMax : bMin;
+        if (aLo > aHi) { double t = aLo; aLo = aHi; aHi = t; }
+        if (bLo > bHi) { double t = bLo; bLo = bHi; bHi = t; }
+        if (aLo <= bHi && bLo <= aHi) return 1.0;
+        double gap = aHi < bLo ? bLo - aHi : aLo - bHi;
+        double rel = gap / Math.max(Math.min(aHi, bHi), 1.0);
+        if (rel <= tol) return 0.5;
+        if (rel > rejectAbove) return -1;
+        return 0;
+    }
+
+    private static boolean pos(Double d) { return d != null && d > 0; }
+
+    /** Arabic-aware name normalization for city and district comparison. */
+    public static String norm(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.isEmpty()) return null;
+        t = t.replaceAll("[\\u064B-\\u065F\\u0670\\u0640]", "")
+             .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+             .replace('ة', 'ه').replace('ى', 'ي')
+             .toLowerCase()
+             .replaceAll("^(حي|مدينه|محافظه)\\s+", "")
+             .replaceAll("\\s+", " ").trim();
+        return t.isEmpty() ? null : t;
+    }
+}

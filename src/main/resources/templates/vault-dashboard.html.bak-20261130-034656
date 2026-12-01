@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<head>
+<title>ذاكرة العقار - لوحة المؤشرات</title>
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+</head>
+<body>
+<div class="vwrap">
+  <div class="vtop">
+    <h1>ذاكرة العقار</h1>
+    <div th:replace="~{fragments/vault-common :: tabs('dashboard')}"></div>
+  </div>
+  <th:block th:if="${tableMissing}"><div th:replace="~{fragments/vault-common :: missing}"></div></th:block>
+  <th:block th:unless="${tableMissing}">
+    <div class="vbanner">🔒 سجلات الذاكرة خاصة بأصحابها داخل التطبيق. هذه اللوحة للإدارة وتعرض الإحصاءات وبيانات العملاء.</div>
+    <form class="filters" method="get" th:action="@{/vault/dashboard}">
+      <select name="period" onchange="this.form.submit()">
+        <option value="7" th:selected="${period==7}">آخر 7 أيام</option>
+        <option value="30" th:selected="${period==30}">آخر 30 يومًا</option>
+        <option value="90" th:selected="${period==90}">آخر 90 يومًا</option>
+      </select>
+    </form>
+
+    <div class="vgrid g4">
+      <div class="vcard kpi"><div class="lbl">مستخدمون نشطون</div><div class="val" th:text="${s.kUsers.value}"></div>
+        <div th:class="'d-'+${s.kUsers.tone}" th:text="${s.kUsers.delta}"></div></div>
+      <div class="vcard kpi"><div class="lbl">سجلات جديدة</div><div class="val" th:text="${s.kNew.value}"></div>
+        <div th:class="'d-'+${s.kNew.tone}" th:text="${s.kNew.delta}"></div></div>
+      <div class="vcard kpi"><div class="lbl">صفقات أُغلقت</div><div class="val" th:text="${s.kClosed.value}"></div>
+        <div th:class="'d-'+${s.kClosed.tone}" th:text="${s.kClosed.delta}"></div></div>
+      <div class="vcard kpi"><div class="lbl">معدل الإغلاق</div><div class="val" th:text="${s.kRate.value}"></div>
+        <div th:class="'d-'+${s.kRate.tone}" th:text="${s.kRate.delta}"></div></div>
+    </div>
+
+    <div class="vcard" style="margin-top:16px">
+      <h3>مسار الصفقات الآن (<span th:text="${s.total}"></span> سجل)</h3>
+      <div class="stack">
+        <div th:each="st : ${s.stages}" th:style="'flex:'+${st.n}+';background:'+${st.key=='new'?'#7B879E':st.key=='active'?'#2F6BFF':st.key=='negotiating'?'#E0A31A':st.key=='closed'?'#1E9E58':'#C3CBDA'}" th:if="${st.n>0}"></div>
+      </div>
+      <div class="legend">
+        <span th:each="st : ${s.stages}"><span class="dot" th:style="'background:'+${st.key=='new'?'#7B879E':st.key=='active'?'#2F6BFF':st.key=='negotiating'?'#E0A31A':st.key=='closed'?'#1E9E58':'#C3CBDA'}"></span><span th:text="${st.label}"></span> <b th:text="${st.n}"></b> (<span th:text="${st.share}"></span>%)</span>
+      </div>
+    </div>
+
+    <div class="vgrid g2" style="margin-top:16px">
+      <div class="vcard"><h3>السجلات الجديدة أسبوعيًا (12 أسبوعًا)</h3>
+        <div class="trend"><div th:each="b : ${s.trend}" th:classappend="${b.current}?'cur'" th:style="'height:'+${b.h}+'px'" th:title="${b.v}"></div></div>
+      </div>
+      <div class="vcard"><h3>جدول المتابعات القادمة</h3>
+        <p>متأخرة: <b class="overdue" th:text="${s.fuOverdue}"></b> · اليوم: <b th:text="${s.fuToday}"></b> · خلال 7 أيام: <b th:text="${s.fuWeek}"></b>
+          — <a th:href="@{/vault/items(due='overdue',sort='follow')}">عرض المتأخرة</a></p>
+        <div class="heat"><div th:each="c : ${s.heat}" th:class="${c.cls}" th:text="${c.blank or c.v==0} ? '' : ${c.v}"></div></div>
+      </div>
+    </div>
+
+    <div class="vgrid g3" style="margin-top:16px">
+      <div class="vcard"><h3>الغرض</h3>
+        <div style="display:flex;gap:16px;align-items:center">
+          <div class="donut" th:style="'background:'+${s.donut}"></div>
+          <div><div><span class="dot" style="background:#2F6BFF"></span>بيع <b th:text="${s.salePct}"></b>%</div>
+            <div><span class="dot" style="background:#0E9F8E"></span>إيجار <b th:text="${s.rentPct}"></b>%</div></div>
+        </div></div>
+      <div class="vcard"><h3>الاستخدام</h3>
+        <div class="barrow" th:each="r : ${s.usageRows}"><span th:text="${r.label}"></span><div class="track"><div class="bar" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div>
+      <div class="vcard"><h3>أكثر التصنيفات</h3>
+        <div class="barrow" th:each="r : ${s.categoryRows}"><span th:text="${r.label}"></span><div class="track"><div class="bar" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div>
+    </div>
+
+    <div class="vgrid g3" style="margin-top:16px">
+      <div class="vcard"><h3>أكثر المناطق</h3>
+        <div class="barrow" th:each="r : ${s.regionRows}"><span th:text="${r.label}"></span><div class="track"><div class="bar" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div>
+      <div class="vcard"><h3>نسبة التبنّي</h3>
+        <div class="kpi"><div class="val"><span th:text="${s.adoptPct}"></span>%</div>
+          <div class="lbl"><span th:text="${s.adoptUsers}"></span> من <span th:text="${s.adoptAgents}"></span> مسوّق</div></div>
+        <div class="track" style="margin-top:12px"><div class="bar" th:style="'width:'+${s.adoptW}+'%'"></div></div></div>
+      <div class="vcard"><h3>عمق الاستخدام (عدد السجلات لكل مستخدم)</h3>
+        <div class="barrow" th:each="r : ${s.depthRows}"><span th:text="${r.label}"></span><div class="track"><div class="bar" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div>
+    </div>
+  </th:block>
+</div>
+</body>
+</html>

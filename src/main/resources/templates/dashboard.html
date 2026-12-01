@@ -29,6 +29,25 @@
                 </form>
             </div>
 
+            <!-- vault-widget -->
+            <div class="card section-card mb-4" th:with="vs=${@vaultService.homeSummary()}, vm=${@vaultMatchService.homeCounts()}">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div style="font-weight:700"><i class="bi bi-journal-bookmark"></i> ذاكرة العقار والمطابقة الذكية</div>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/vault/dashboard}">لوحة الذاكرة</a>
+                        <a class="btn btn-gold btn-sm" th:href="@{/vault/matches}">المطابقات</a>
+                    </div>
+                </div>
+                <div class="row g-3 text-center">
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vs.total}">0</div><div class="kpi-label">سجلات الذاكرة</div></div>
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vs.open}">0</div><div class="kpi-label">مفتوحة</div></div>
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vs.overdue}">0</div><div class="kpi-label">متابعات متأخرة</div></div>
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vm.today}">0</div><div class="kpi-label">مطابقات اليوم</div></div>
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vm.exact}">0</div><div class="kpi-label">مطابق بانتظار الإجراء</div></div>
+                    <div class="col-6 col-md-2"><div class="kpi-value" th:text="${vm.done}">0</div><div class="kpi-label">انتهت بصفقة</div></div>
+                </div>
+            </div>
+
             <!-- KPI row -->
             <div class="row g-3 mb-4">
                 <div class="col-6 col-xl-3">

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('ذاكرة العقار')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'ذاكرة العقار')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h1 class="vx-title">ذاكرة العقار</h1>
+                <div th:replace="~{fragments/vault-common :: tabs('dashboard')}"></div>
+            </div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+
+            <th:block th:if="${tableMissing}"><div th:replace="~{fragments/vault-common :: missing}"></div></th:block>
+            <th:block th:unless="${tableMissing}">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="alert alert-info py-2 px-3 small mb-0"><i class="bi bi-lock"></i> سجلات الذاكرة خاصة بأصحابها في التطبيق. هذه اللوحة للإدارة وتعرض الإحصاءات وبيانات العملاء.</div>
+                <div class="period-switch">
+                    <a th:href="@{/vault/dashboard(period=7)}" th:classappend="${period==7}?'active'" th:text="'7 أيام'">7</a>
+                    <a th:href="@{/vault/dashboard(period=30)}" th:classappend="${period==30}?'active'" th:text="'30 يومًا'">30</a>
+                    <a th:href="@{/vault/dashboard(period=90)}" th:classappend="${period==90}?'active'" th:text="'90 يومًا'">90</a>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-people"></i></div>
+                    <div class="kpi-label">مستخدمون نشطون</div><div class="kpi-value" th:text="${s.kUsers.value}">0</div>
+                    <div class="small" th:classappend="${s.kUsers.tone=='up'}?'text-success':(${s.kUsers.tone=='down'}?'text-danger':'text-muted')" th:text="${s.kUsers.delta}"></div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon success"><i class="bi bi-plus-circle"></i></div>
+                    <div class="kpi-label">سجلات جديدة</div><div class="kpi-value" th:text="${s.kNew.value}">0</div>
+                    <div class="small" th:classappend="${s.kNew.tone=='up'}?'text-success':(${s.kNew.tone=='down'}?'text-danger':'text-muted')" th:text="${s.kNew.delta}"></div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon amber"><i class="bi bi-check2-circle"></i></div>
+                    <div class="kpi-label">صفقات أُغلقت</div><div class="kpi-value" th:text="${s.kClosed.value}">0</div>
+                    <div class="small" th:classappend="${s.kClosed.tone=='up'}?'text-success':(${s.kClosed.tone=='down'}?'text-danger':'text-muted')" th:text="${s.kClosed.delta}"></div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon rent"><i class="bi bi-percent"></i></div>
+                    <div class="kpi-label">معدل الإغلاق</div><div class="kpi-value" th:text="${s.kRate.value}">0</div>
+                    <div class="small" th:classappend="${s.kRate.tone=='up'}?'text-success':(${s.kRate.tone=='down'}?'text-danger':'text-muted')" th:text="${s.kRate.delta}"></div></div></div>
+            </div>
+
+            <div class="card section-card mb-4" th:if="${mc != null}">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div style="font-weight:700"><i class="bi bi-diagram-3"></i> المطابقة الذكية</div>
+                    <div class="d-flex gap-4 flex-wrap small">
+                        <span>جديدة اليوم: <b th:text="${mc.today}"></b></span>
+                        <span>مطابق بانتظار الإجراء: <b th:text="${mc.exact}"></b></span>
+                        <span>لم يُتعامل معها: <b th:text="${mc.fresh}"></b></span>
+                        <span>انتهت بصفقة: <b th:text="${mc.done}"></b></span>
+                    </div>
+                    <a class="btn btn-gold btn-sm" th:href="@{/vault/matches}">فتح المطابقات</a>
+                </div>
+            </div>
+
+            <div class="card section-card mb-4">
+                <div style="font-weight:700">مسار الصفقات الآن <span class="text-muted small" th:text="'(' + ${s.total} + ' سجل)'"></span></div>
+                <div class="vx-stack">
+                    <div th:each="st : ${s.stages}" th:if="${st.n>0}" th:style="'flex:'+${st.n}+';background:'+${st.key=='new'?'#8b93a7':st.key=='active'?'var(--vx-main)':st.key=='negotiating'?'var(--vx-warn)':st.key=='closed'?'var(--vx-ok)':'#c9cedb'}"></div>
+                </div>
+                <div class="vx-legend">
+                    <span th:each="st : ${s.stages}"><span class="vx-dot" th:style="'background:'+${st.key=='new'?'#8b93a7':st.key=='active'?'var(--vx-main)':st.key=='negotiating'?'var(--vx-warn)':st.key=='closed'?'var(--vx-ok)':'#c9cedb'}"></span><span th:text="${st.label}"></span> <b th:text="${st.n}"></b> <span class="text-muted">(<span th:text="${st.share}"></span>%)</span></span>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-lg-6"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-2">السجلات الجديدة أسبوعيًا (12 أسبوعًا)</div>
+                    <div class="vx-trend"><div th:each="b : ${s.trend}" th:classappend="${b.current}?'cur'" th:style="'height:'+${b.h}+'px'" th:title="${b.v}"></div></div>
+                </div></div>
+                <div class="col-lg-6"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-1">المتابعات القادمة</div>
+                    <div class="small mb-2">متأخرة: <b class="text-danger" th:text="${s.fuOverdue}"></b> · اليوم: <b th:text="${s.fuToday}"></b> · خلال 7 أيام: <b th:text="${s.fuWeek}"></b>
+                        — <a th:href="@{/vault/items(due='overdue',sort='follow')}">عرض المتأخرة</a></div>
+                    <div class="vx-heat"><div th:each="c : ${s.heat}" th:class="${c.blank} ? 'blank' : ${c.cls}" th:text="${c.blank or c.v==0} ? '' : ${c.v}"></div></div>
+                </div></div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-3">الغرض</div>
+                    <div class="d-flex gap-3 align-items-center">
+                        <div class="vx-donut" th:style="'background:'+${s.donut}"></div>
+                        <div class="small"><div><span class="vx-dot" style="background:#2F6BFF"></span>بيع <b th:text="${s.salePct}"></b>%</div>
+                            <div class="mt-1"><span class="vx-dot" style="background:#0E9F8E"></span>إيجار <b th:text="${s.rentPct}"></b>%</div></div>
+                    </div></div></div>
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-1">الاستخدام</div>
+                    <div class="vx-row" th:each="r : ${s.usageRows}"><span th:text="${r.label}"></span><div class="vx-track"><div class="vx-fill" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div></div>
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-1">أكثر التصنيفات</div>
+                    <div class="vx-row" th:each="r : ${s.categoryRows}"><span th:text="${r.label}"></span><div class="vx-track"><div class="vx-fill" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div></div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-1">أكثر المناطق</div>
+                    <div class="vx-row" th:each="r : ${s.regionRows}"><span th:text="${r.label}"></span><div class="vx-track"><div class="vx-fill" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div></div>
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-2">نسبة التبنّي</div>
+                    <div class="kpi-value"><span th:text="${s.adoptPct}"></span>%</div>
+                    <div class="small text-muted mb-2"><span th:text="${s.adoptUsers}"></span> من <span th:text="${s.adoptAgents}"></span> مسوّق</div>
+                    <div class="vx-track"><div class="vx-fill" th:style="'width:'+${s.adoptW}+'%'"></div></div></div></div>
+                <div class="col-lg-4"><div class="card section-card h-100">
+                    <div style="font-weight:700" class="mb-1">عمق الاستخدام</div>
+                    <div class="vx-row" th:each="r : ${s.depthRows}"><span th:text="${r.label}"></span><div class="vx-track"><div class="vx-fill" th:style="'width:'+${r.w}+'%'"></div></div><b th:text="${r.n}"></b></div></div></div>
+            </div>
+            </th:block>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

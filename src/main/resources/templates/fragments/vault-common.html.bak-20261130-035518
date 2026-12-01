@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<head>
+<th:block th:fragment="css">
+<style>
+.vx .vbanner{background:#EAF0FF;border:1px solid #cddbff;color:#1c3a8a;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:13px}
+.vx .vflash{background:#E6F6EC;border:1px solid #bfe5cc;color:#13693a;border-radius:12px;padding:10px 14px;margin-bottom:16px}
+.vx .vcard{background:#fff;border:1px solid #e1e6f1;border-radius:16px;padding:18px}
+.vx .vgrid{display:grid;gap:16px}
+.vx .g4{grid-template-columns:repeat(4,1fr)}
+.vx .g2{grid-template-columns:repeat(2,1fr)}
+.vx .g3{grid-template-columns:repeat(3,1fr)}
+.vx .g4,.vx .g3,.vx .g2{grid-template-columns:1fr}
+.vx .vcard h3{margin:0 0 12px;font-size:15px}
+.vx .kpi .val{font-size:30px;font-weight:700}
+.vx .kpi .lbl{color:#6b7694;font-size:13px}
+.vx .d-up{color:#1E9E58}
+.vx .d-down{color:#D64545}
+.vx .d-flat{color:#7B879E}
+.vx .bar{height:10px;border-radius:6px;background:#2F6BFF}
+.vx .barrow{display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.vx .track{background:#eef1f7;border-radius:6px;height:10px}
+.vx .stack{display:flex;height:22px;border-radius:8px;overflow:hidden;margin:10px 0}
+.vx .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#4a5578}
+.vx .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.vx .trend{display:flex;align-items:flex-end;gap:6px;height:160px}
+.vx .trend div{flex:1;background:#c9d8ff;border-radius:5px 5px 0 0;min-height:0}
+.vx .trend div.cur{background:#2F6BFF}
+.vx .heat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.vx .heat div{aspect-ratio:1.4;border-radius:6px;background:#eef1f7;display:flex;align-items:center;justify-content:center;font-size:11px;color:#4a5578}
+.vx .heat .blank{background:transparent}
+.vx .heat-1{background:#dce6ff!important}
+.vx .heat-2{background:#a9c2ff!important}
+.vx .heat-3{background:#6c97ff!important;color:#fff!important}
+.vx .heat-4{background:#2F6BFF!important;color:#fff!important}
+.vx .heat .today{outline:2px solid #0B1533}
+.vx .donut{width:130px;height:130px;border-radius:50%;position:relative}
+.vx .donut:after{content:"";position:absolute;inset:26px;background:#fff;border-radius:50%}
+.vx table.vt{width:100%;border-collapse:collapse}
+.vx table.vt th{text-align:right;color:#6b7694;font-weight:600;font-size:12px;padding:10px;border-bottom:1px solid #e1e6f1}
+.vx table.vt td{padding:10px;border-bottom:1px solid #f0f2f8;vertical-align:top}
+.vx table.vt tr:hover td{background:#f8faff}
+.vx .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.vx .filters input,.vx .filters select,.vx .f input,.vx .f select{padding:8px 10px;border:1px solid #d5dbea;border-radius:10px;font-family:inherit;background:#fff}
+.vx .overdue{color:#D64545;font-weight:600}
+.vx .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 12px}
+.vx .kv dt{color:#6b7694}
+.vx .kv dd{margin:0}
+.vx .pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:14px}
+.vx .empty{text-align:center;padding:60px 20px;color:#6b7694}
+.vx .vtop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.vx .vtop h1{font-size:22px;margin:0}
+.vx .vtabs{display:flex;gap:6px;flex-wrap:wrap}
+.vx .vtabs a{padding:7px 14px;border-radius:10px;background:#fff;color:#4a5578;text-decoration:none;border:1px solid #e1e6f1;font-size:13px}
+.vx .vtabs a.on{background:#0B1533;color:#fff;border-color:#0B1533}
+.vx .st-new{background:#eef1f7;color:#5a6580}.vx .st-active{background:#E6EEFF;color:#2F6BFF}
+.vx .st-negotiating{background:#FFF3D6;color:#9a6b00}.vx .st-closed{background:#E1F5E9;color:#13693a}.vx .st-archived{background:#eceff5;color:#8a93a8}
+.vx .st-exact{background:#E1F5E9;color:#13693a}.vx .st-similar{background:#FFF3D6;color:#9a6b00}
+.vx code{background:#eef1f7;padding:2px 6px;border-radius:6px;direction:ltr;display:inline-block}
+.vx .vcard{background:#fff;border:1px solid #e1e6f1;border-radius:16px;padding:18px}
+</style>
+</th:block>
+</head>
+<body>
+<div th:fragment="tabs(active)" class="vtabs">
+  <a th:href="@{/vault/dashboard}" th:classappend="${active=='dashboard'}?'on'"><i class="bi bi-speedometer2"></i> لوحة المؤشرات</a>
+  <a th:href="@{/vault/items}" th:classappend="${active=='items'}?'on'"><i class="bi bi-journal-bookmark"></i> السجلات</a>
+  <a th:href="@{/vault/matches}" th:classappend="${active=='matches'}?'on'"><i class="bi bi-diagram-3"></i> المطابقة الذكية</a>
+  <a th:href="@{/vault/matches/settings}" th:classappend="${active=='settings'}?'on'"><i class="bi bi-sliders"></i> إعدادات المطابقة</a>
+</div>
+<div th:fragment="missing" class="vcard empty">
+  <h5>جدول ذاكرة العقار غير موجود بعد</h5>
+  <p>شغّل على سيرفر Laravel: <code>php artisan migrate --force</code></p>
+</div>
+</body>
+</html>

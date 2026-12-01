@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('المطابقة الذكية')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault-matches')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'المطابقة الذكية')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h1 class="vx-title">المطابقة الذكية</h1>
+                <div th:replace="~{fragments/vault-common :: tabs('matches')}"></div>
+            </div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+
+            <div th:if="${tableMissing}" class="card section-card text-center py-5"><h5>جدول vault_matches غير موجود</h5>
+                <p class="text-muted mb-0">نفّذ ملف <code>vault_matches.sql</code> على قاعدة البيانات.</p></div>
+            <th:block th:unless="${tableMissing}">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="alert alert-info py-2 px-3 small mb-0">المطابقات للإدارة فقط. آخر تشغيل: <b th:text="${lastRun}"></b> · تعمل تلقائيًا كل 10 دقائق.
+                    <a th:href="@{/vault/matches/diagnostics}" class="ms-2 me-2">تشخيص الأعمدة</a></div>
+                <form method="post" th:action="@{/vault/matches/run}"><button class="btn btn-gold btn-sm" type="submit"><i class="bi bi-arrow-repeat"></i> تشغيل الآن</button></form>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-stars"></i></div><div class="kpi-label">جديدة اليوم</div><div class="kpi-value" th:text="${mc.today}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon success"><i class="bi bi-bullseye"></i></div><div class="kpi-label">مطابق بانتظار الإجراء</div><div class="kpi-value" th:text="${mc.exact}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon amber"><i class="bi bi-inbox"></i></div><div class="kpi-label">لم يُتعامل معها</div><div class="kpi-value" th:text="${mc.fresh}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon rent"><i class="bi bi-patch-check"></i></div><div class="kpi-label">انتهت بصفقة</div><div class="kpi-value" th:text="${mc.done}">0</div></div></div>
+            </div>
+
+            <form th:action="@{/vault/matches}" method="get" class="card section-card mb-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4"><label class="form-label">بحث</label><input type="text" name="q" th:value="${q}" class="form-control" placeholder="عميل، جوال، وصف..."></div>
+                    <div class="col-md-2"><label class="form-label">الحالة</label>
+                        <select name="status" class="form-select"><option value="">النشطة</option>
+                            <option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fStatus}"></option></select></div>
+                    <div class="col-md-2"><label class="form-label">عنصر الذاكرة</label>
+                        <select name="kind" class="form-select"><option value="">الكل</option>
+                            <option value="request" th:selected="${fKind=='request'}">طلب (نبحث له عن عقار)</option>
+                            <option value="offer" th:selected="${fKind=='offer'}">عقار (نبحث له عن طالب)</option></select></div>
+                    <div class="col-md-2"><label class="form-label">الدرجة</label>
+                        <select name="grade" class="form-select"><option value="">مطابق وشبيه</option>
+                            <option value="exact" th:selected="${fGrade=='exact'}">مطابق</option>
+                            <option value="similar" th:selected="${fGrade=='similar'}">شبيه</option></select></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-gold w-100">تصفية</button></div>
+                </div>
+            </form>
+
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead><tr><th>الدرجة</th><th>عنصر الذاكرة</th><th>الطرف المقابل</th><th>أسباب المطابقة</th><th>الحالة</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}" class="vx-clickrow" th:data-id="${r.id}" onclick="vxOpenMatch(this.dataset.id)">
+                        <td><span class="vx-score" th:classappend="${r.grade}" th:text="${r.score}"></span><br><small class="text-muted" th:text="${r.gradeLabel}"></small></td>
+                        <td>
+                            <b th:text="${r.kind=='request'?'طلب':'عقار'}+' #'+${r.item_id}"></b>
+                            <div class="small text-muted" th:if="${r.item != null}"><span th:text="${r.item.category}"></span> · <span th:text="${r.item.city}"></span> · <span th:text="${r.item.area}"></span> · <span th:text="${r.item.price}"></span></div>
+                            <div class="small"><span th:text="${r.client_name} ?: '—'"></span> <span class="text-muted" th:text="${r.client_phone}" dir="ltr"></span></div>
+                            <div class="small text-muted">المسوّق: <span th:text="${r.broker_name} ?: '—'"></span></div>
+                        </td>
+                        <td>
+                            <span class="badge-pill badge-tour" th:text="${r.cpLabel}"></span> <small class="text-muted" th:text="'#'+${r.counterpart_id}"></small>
+                            <div class="small" th:text="${r.summary}"></div>
+                            <div class="small text-muted"><span th:text="${r.contact_name}"></span> <span th:text="${r.contact_phone}" dir="ltr"></span></div>
+                        </td>
+                        <td><small class="text-muted" th:text="${r.reasons}"></small></td>
+                        <td><span class="badge-pill" th:classappend="${r.status=='new'}?'badge-tour':(${r.status=='contacted'}?'badge-sale':(${r.status=='done'}?'badge-active':'badge-disactive'))" th:text="${r.statusLabel}"></span></td>
+                        <td><button type="button" class="btn btn-gold btn-sm" th:data-id="${r.id}" onclick="event.stopPropagation();vxOpenMatch(this.dataset.id)">عرض المطابقة</button></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="6" class="text-center text-muted py-4">لا توجد مطابقات. اضغط «تشغيل الآن» أو انتظر الدورة التالية.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted small">الإجمالي <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
+                <div class="btn-group">
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/vault/matches(q=${q},status=${fStatus},kind=${fKind},grade=${fGrade},page=${page-1})}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/vault/matches(q=${q},status=${fStatus},kind=${fKind},grade=${fGrade},page=${page+1})}">التالي</a>
+                </div>
+            </nav>
+            </th:block>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/vault-common :: matchModal}"></div>
+</body>
+</html>

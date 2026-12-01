@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<head>
+<th:block th:fragment="css">
+<style>
+.vx{--vx-main:var(--violet,#6c4bf4);--vx-ok:#1f9d63;--vx-warn:var(--amber,#e0a31a);--vx-bad:var(--danger,#d64545);--vx-line:rgba(120,120,140,.18);--vx-soft:rgba(120,120,140,.10)}
+.vx .vx-title{font-size:1.15rem;font-weight:700;margin:0}
+.vx .vx-sub{color:#7a8194;font-size:.85rem}
+.vx .vx-track{height:9px;border-radius:6px;background:var(--vx-soft);overflow:hidden}
+.vx .vx-fill{height:100%;border-radius:6px;background:var(--vx-main)}
+.vx .vx-fill.ok{background:var(--vx-ok)}.vx .vx-fill.warn{background:var(--vx-warn)}.vx .vx-fill.bad{background:var(--vx-bad)}
+.vx .vx-row{display:grid;grid-template-columns:120px 1fr 48px;gap:10px;align-items:center;margin:9px 0;font-size:.85rem}
+.vx .vx-stack{display:flex;height:22px;border-radius:8px;overflow:hidden;margin:10px 0;background:var(--vx-soft)}
+.vx .vx-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem}
+.vx .vx-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.vx .vx-trend{display:flex;align-items:flex-end;gap:6px;height:160px}
+.vx .vx-trend div{flex:1;border-radius:5px 5px 0 0;background:color-mix(in srgb,var(--vx-main) 35%,transparent)}
+.vx .vx-trend div.cur{background:var(--vx-main)}
+.vx .vx-heat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.vx .vx-heat div{aspect-ratio:1.4;border-radius:6px;background:var(--vx-soft);display:flex;align-items:center;justify-content:center;font-size:.7rem}
+.vx .vx-heat .blank{background:transparent}
+.vx .vx-heat .heat-1{background:color-mix(in srgb,var(--vx-main) 20%,transparent)}
+.vx .vx-heat .heat-2{background:color-mix(in srgb,var(--vx-main) 40%,transparent)}
+.vx .vx-heat .heat-3{background:color-mix(in srgb,var(--vx-main) 65%,transparent);color:#fff}
+.vx .vx-heat .heat-4{background:var(--vx-main);color:#fff}
+.vx .vx-heat .today{outline:2px solid currentColor}
+.vx .vx-donut{width:120px;height:120px;border-radius:50%;position:relative;flex:none}
+.vx .vx-donut:after{content:"";position:absolute;inset:24px;background:var(--bs-body-bg,#fff);border-radius:50%}
+.vx .vx-score{display:inline-block;min-width:46px;text-align:center;padding:3px 10px;border-radius:10px;font-weight:700;color:#fff;background:var(--vx-warn)}
+.vx .vx-score.exact{background:var(--vx-ok)}
+.vx .vx-kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0}
+.vx .vx-kv dt{color:#7a8194;font-weight:500}.vx .vx-kv dd{margin:0}
+.vx .vx-clickrow{cursor:pointer}
+.vx .vx-clickrow:hover td{background:var(--vx-soft)}
+/* match detail */
+.vx-md .vx-side{border:1px solid var(--vx-line);border-radius:16px;padding:16px;height:100%;background:var(--bs-body-bg,#fff)}
+.vx-md .vx-side.req{border-top:4px solid var(--vx-warn)}.vx-md .vx-side.off{border-top:4px solid var(--vx-main)}
+.vx-md .vx-ring{width:130px;height:130px;border-radius:50%;margin:0 auto;position:relative;display:flex;align-items:center;justify-content:center}
+.vx-md .vx-ring:after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--bs-body-bg,#fff)}
+.vx-md .vx-ring b{position:relative;z-index:1;font-size:2rem;line-height:1}
+.vx-md .vx-ring small{position:relative;z-index:1;display:block;text-align:center;color:#7a8194;font-size:.7rem}
+.vx-md .vx-fields{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:.88rem;margin:12px 0}
+.vx-md .vx-fields dt{color:#7a8194;font-weight:500}.vx-md .vx-fields dd{margin:0;word-break:break-word}
+.vx-md .vx-contact{background:var(--vx-soft);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:.88rem}
+.vx-md .vx-part{display:grid;grid-template-columns:110px 1fr 70px 1.4fr;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--vx-line);font-size:.86rem}
+.vx-md .vx-part:last-child{border:0}
+.vx-md .vx-tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.75rem;background:var(--vx-soft)}
+.vx-md .vx-link{display:flex;align-items:center;justify-content:center;font-size:1.6rem;color:#9aa1b5}
+@media(max-width:768px){.vx-md .vx-part{grid-template-columns:90px 1fr 60px}.vx-md .vx-part>:last-child{grid-column:1/-1}.vx .vx-row{grid-template-columns:90px 1fr 40px}}
+</style>
+</th:block>
+</head>
+<body>
+<div th:fragment="tabs(active)" class="period-switch">
+  <a th:href="@{/vault/dashboard}" th:classappend="${active=='dashboard'}?'active'" th:text="'لوحة المؤشرات'">x</a>
+  <a th:href="@{/vault/items}" th:classappend="${active=='items'}?'active'" th:text="'السجلات'">x</a>
+  <a th:href="@{/vault/matches}" th:classappend="${active=='matches'}?'active'" th:text="'المطابقة الذكية'">x</a>
+  <a th:href="@{/vault/matches/settings}" th:classappend="${active=='settings'}?'active'" th:text="'الإعدادات'">x</a>
+</div>
+
+<div th:fragment="missing" class="card section-card text-center py-5">
+  <h5>جدول ذاكرة العقار غير موجود بعد</h5>
+  <p class="text-muted mb-0">شغّل على سيرفر Laravel: <code>php artisan migrate --force</code></p>
+</div>
+
+<!-- Modal + loader. Include once at the end of any page that opens match details. -->
+<div th:fragment="matchModal">
+  <div class="modal fade" id="vxMatchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title">تفاصيل المطابقة</h6>
+          <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body vx" id="vxMatchBody"><div class="text-center text-muted py-5">جارٍ التحميل...</div></div>
+      </div>
+    </div>
+  </div>
+  <script th:inline="javascript">
+  (function () {
+    var base = /*[[@{/vault/matches/}]]*/ '/vault/matches/';
+    window.vxOpenMatch = function (id) {
+      var body = document.getElementById('vxMatchBody');
+      body.innerHTML = '<div class="text-center text-muted py-5">جارٍ التحميل...</div>';
+      var el = document.getElementById('vxMatchModal');
+      if (window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(el).show();
+      } else {
+        el.style.display = 'block'; el.classList.add('show'); el.removeAttribute('aria-hidden');
+        el.onclick = function (ev) { if (ev.target === el || (ev.target.closest && ev.target.closest('[data-bs-dismiss]'))) { el.style.display = 'none'; el.classList.remove('show'); } };
+      }
+      fetch(base + id + '/detail', {credentials: 'same-origin'})
+        .then(function (r) { return r.text(); })
+        .then(function (h) { body.innerHTML = h; })
+        .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر تحميل التفاصيل</div>'; });
+    };
+  })();
+  </script>
+</div>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('تشخيص المطابقة')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault-matches')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'تشخيص المطابقة')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="vx-title">تشخيص أعمدة المطابقة</h1>
+                <a class="btn btn-outline-secondary btn-sm" th:href="@{/vault/matches}">← عودة</a></div>
+            <div class="alert alert-info py-2 px-3 small">الأعمدة التي اكتشفها المطابق في كل جدول. «غير موجود» تعني أن الحقل يُعامل كمجهول ويأخذ نصف الدرجة.</div>
+            <div class="row g-3">
+                <div class="col-lg-6" th:each="t : ${diag}"><div class="card section-card h-100"><div style="font-weight:700" class="mb-2" th:text="${t.key}"></div>
+                    <table class="data-table"><tr th:each="r : ${t.value}"><td th:text="${r.field}"></td><td><code th:text="${r.column}" style="direction:ltr;display:inline-block"></code></td></tr></table></div></div>
+            </div>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

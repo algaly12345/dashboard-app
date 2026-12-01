@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('المشرفون')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('access')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'المشرفون')}"></div>
+
+        <div class="content">
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="period-switch">
+                    <a th:href="@{/access/roles}" th:classappend="${'admins'=='roles'}?'active'" th:text="'الأدوار'">x</a>
+                    <a th:href="@{/access/admins}" th:classappend="${'admins'=='admins'}?'active'" th:text="'المشرفون'">x</a>
+                </div>
+                <a class="btn btn-gold btn-sm" th:href="@{/access/admins/new}"><i class="bi bi-person-plus"></i> مشرف جديد</a>
+            </div>
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead><tr><th>#</th><th>الاسم</th><th>البريد</th><th>الجوال</th><th>الدور</th><th>أُنشئ</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="a : ${admins}">
+                        <td th:text="${a.id}"></td>
+                        <td><b th:text="${a.name}"></b> <span th:if="${a.id != null and me != null and a.id.toString() == me.toString()}" class="badge-pill badge-tour">أنت</span></td>
+                        <td th:text="${a.email}"></td>
+                        <td th:text="${a.phone} ?: '—'" dir="ltr"></td>
+                        <td>
+                            <form method="post" class="d-flex gap-1" th:action="@{/access/admins/{id}/role(id=${a.id})}">
+                                <select name="roleId" class="form-select form-select-sm" style="min-width:150px">
+                                    <option value="">بدون دور (وصول كامل)</option>
+                                    <option th:each="r : ${roles}" th:value="${r.id}" th:text="${r.name}" th:selected="${a.roleId != null and a.roleId.toString() == r.id.toString()}"></option>
+                                </select>
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">حفظ</button>
+                            </form>
+                        </td>
+                        <td th:text="${a.createdAt}"></td>
+                        <td>
+                            <form method="post" class="d-flex gap-1" th:action="@{/access/admins/{id}/password(id=${a.id})}">
+                                <input type="password" name="password" class="form-control form-control-sm" placeholder="كلمة مرور جديدة" minlength="8" style="width:150px" autocomplete="new-password">
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">تغيير</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>

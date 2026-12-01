@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<head>
+<title>سجل ذاكرة العقار</title>
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+</head>
+<body>
+<div class="vwrap">
+  <div class="vtop">
+    <h1>سجل رقم <span th:text="${it.id}"></span> — <span th:text="${it.kindLabel}"></span></h1>
+    <a class="btn ghost" th:href="@{/vault/items}">← عودة للسجلات</a>
+  </div>
+  <div th:if="${flash}" class="vflash" th:text="${flash}"></div>
+  <div class="vgrid g2">
+    <div class="vcard"><h3>المواصفات</h3>
+      <dl class="kv">
+        <dt>الحالة</dt><dd><span class="badge" th:classappend="'st-'+${it.status}" th:text="${it.statusLabel}"></span></dd>
+        <dt>الغرض</dt><dd th:text="${it.purposeLabel}"></dd>
+        <dt>الاستخدام</dt><dd th:text="${it.usageLabel}"></dd>
+        <dt>التصنيف</dt><dd th:text="${it.category}"></dd>
+        <dt>المنطقة / المدينة</dt><dd><span th:text="${it.region}"></span> / <span th:text="${it.city}"></span></dd>
+        <dt>الأحياء</dt><dd th:text="${it.districts}"></dd>
+        <dt>المساحة</dt><dd th:text="${it.area}"></dd>
+        <dt>السعر</dt><dd><span th:text="${it.price}"></span> <small th:text="${it.negotiable}"></small></dd>
+        <dt>الواجهات</dt><dd th:text="${it.facades}"></dd>
+        <dt>الشوارع</dt><dd th:text="${it.streets}"></dd>
+        <dt>ملاحظات</dt><dd th:text="${it.notes} ?: '—'" style="white-space:pre-line"></dd>
+        <dt>أُنشئ / حُدّث</dt><dd><span th:text="${it.created}"></span> / <span th:text="${it.updated}"></span></dd>
+      </dl></div>
+    <div>
+      <div class="vcard"><h3>العميل</h3>
+        <dl class="kv">
+          <dt>الاسم</dt><dd th:text="${it.clientName} ?: '—'"></dd>
+          <dt>الصفة</dt><dd th:text="${it.clientRole} ?: '—'"></dd>
+          <dt>الجوال</dt><dd><span th:text="${it.clientPhone} ?: '—'"></span>
+            <a th:if="${it.clientWa}" th:href="'https://wa.me/'+${it.clientWa}" target="_blank" rel="noopener">واتساب</a></dd>
+        </dl></div>
+      <div class="vcard" style="margin-top:16px"><h3>المسوّق صاحب السجل</h3>
+        <dl class="kv">
+          <dt>الاسم</dt><dd th:text="${it.brokerName}"></dd>
+          <dt>الجوال</dt><dd th:text="${it.brokerPhone} ?: '—'"></dd>
+          <dt>المستخدم</dt><dd><a th:if="${it.userId}" th:href="@{/users/{id}(id=${it.userId})}" th:text="'#'+${it.userId}"></a></dd>
+        </dl></div>
+      <div class="vcard" style="margin-top:16px"><h3>إدارة الحالة والمتابعة</h3>
+        <form class="f" method="post" th:action="@{/vault/items/{id}/status(id=${it.id})}">
+          <select name="status"><option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==it.status}"></option></select>
+          <input type="date" name="followUp" th:value="${it.followUp}">
+          <button class="btn" type="submit">حفظ</button>
+        </form>
+        <form method="post" style="margin-top:12px" th:action="@{/vault/items/{id}/delete(id=${it.id})}" onsubmit="return confirm('حذف السجل نهائيًا؟')">
+          <button class="btn danger" type="submit">حذف السجل</button>
+        </form></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

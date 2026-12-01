@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('سجل ذاكرة العقار')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'سجل ذاكرة العقار')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h1 class="vx-title">سجل رقم <span th:text="${it.id}"></span> — <span th:text="${it.kindLabel}"></span></h1>
+                <a class="btn btn-outline-secondary btn-sm" th:href="@{/vault/items}">← عودة للسجلات</a>
+            </div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div class="row g-3">
+                <div class="col-lg-7"><div class="card section-card h-100">
+                    <div class="d-flex justify-content-between mb-2"><div style="font-weight:700">المواصفات</div>
+                        <span class="badge-pill" th:classappend="${it.status=='new'}?'badge-tour':(${it.status=='active'}?'badge-active':(${it.status=='negotiating'}?'badge-sale':(${it.status=='closed'}?'badge-rent':'badge-disactive')))" th:text="${it.statusLabel}"></span></div>
+                    <dl class="vx-kv">
+                        <dt>الغرض</dt><dd th:text="${it.purposeLabel}"></dd>
+                        <dt>الاستخدام</dt><dd th:text="${it.usageLabel}"></dd>
+                        <dt>التصنيف</dt><dd th:text="${it.category}"></dd>
+                        <dt>المنطقة / المدينة</dt><dd><span th:text="${it.region}"></span> / <span th:text="${it.city}"></span></dd>
+                        <dt>الأحياء</dt><dd th:text="${it.districts}"></dd>
+                        <dt>المساحة</dt><dd th:text="${it.area}"></dd>
+                        <dt>السعر</dt><dd><span th:text="${it.price}"></span> <small class="text-muted" th:text="${it.negotiable}"></small></dd>
+                        <dt>الواجهات</dt><dd th:text="${it.facades}"></dd>
+                        <dt>الشوارع</dt><dd th:text="${it.streets}"></dd>
+                        <dt>ملاحظات</dt><dd th:text="${it.notes} ?: '—'" style="white-space:pre-line"></dd>
+                        <dt>أُنشئ / حُدّث</dt><dd><span th:text="${it.created}"></span> / <span th:text="${it.updated}"></span></dd>
+                    </dl></div></div>
+                <div class="col-lg-5">
+                    <div class="card section-card mb-3">
+                        <div style="font-weight:700" class="mb-2">العميل</div>
+                        <dl class="vx-kv">
+                            <dt>الاسم</dt><dd th:text="${it.clientName} ?: '—'"></dd>
+                            <dt>الصفة</dt><dd th:text="${it.clientRole} ?: '—'"></dd>
+                            <dt>الجوال</dt><dd><span th:text="${it.clientPhone} ?: '—'" dir="ltr"></span>
+                                <a th:if="${it.clientWa}" th:href="'https://wa.me/'+${it.clientWa}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0">واتساب</a></dd>
+                        </dl></div>
+                    <div class="card section-card mb-3">
+                        <div style="font-weight:700" class="mb-2">المسوّق صاحب السجل</div>
+                        <dl class="vx-kv">
+                            <dt>الاسم</dt><dd th:text="${it.brokerName}"></dd>
+                            <dt>الجوال</dt><dd th:text="${it.brokerPhone} ?: '—'" dir="ltr"></dd>
+                            <dt>المستخدم</dt><dd><a th:if="${it.userId}" th:href="@{/users/{id}(id=${it.userId})}" th:text="'#'+${it.userId}"></a></dd>
+                        </dl></div>
+                    <div class="card section-card">
+                        <div style="font-weight:700" class="mb-2">إدارة الحالة والمتابعة</div>
+                        <form method="post" th:action="@{/vault/items/{id}/status(id=${it.id})}" class="d-flex gap-2 flex-wrap">
+                            <select name="status" class="form-select" style="width:auto"><option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==it.status}"></option></select>
+                            <input type="date" name="followUp" th:value="${it.followUp}" class="form-control" style="width:auto">
+                            <button class="btn btn-gold" type="submit">حفظ</button>
+                        </form>
+                        <form method="post" class="mt-3" th:action="@{/vault/items/{id}/delete(id=${it.id})}" onsubmit="return confirm('حذف السجل نهائيًا؟')">
+                            <button class="btn btn-outline-danger btn-sm" type="submit">حذف السجل</button>
+                        </form></div>
+                </div>
+            </div>
+
+            <div class="card section-card mt-3">
+                <div style="font-weight:700" class="mb-2">المطابقات لهذا العنصر <span class="text-muted small" th:text="'(' + ${#lists.size(matches)} + ')'"></span></div>
+                <p th:if="${#lists.isEmpty(matches)}" class="text-muted mb-0">لا توجد مطابقات حاليًا. تُحسب كل 10 دقائق.</p>
+                <table class="data-table" th:unless="${#lists.isEmpty(matches)}">
+                    <thead><tr><th>الدرجة</th><th>الطرف المقابل</th><th>الأسباب</th><th>التواصل</th><th></th></tr></thead>
+                    <tbody><tr th:each="m : ${matches}">
+                        <td><span class="vx-score" th:classappend="${m.grade}" th:text="${m.score}"></span></td>
+                        <td><span class="badge-pill badge-tour" th:text="${m.cpLabel}"></span> <span th:text="${m.summary}"></span></td>
+                        <td><small class="text-muted" th:text="${m.reasons}"></small></td>
+                        <td><span th:text="${m.contact_name}"></span> <small th:text="${m.contact_phone}" dir="ltr"></small></td>
+                        <td><button type="button" class="btn btn-gold btn-sm" th:data-id="${m.id}" onclick="vxOpenMatch(this.dataset.id)">عرض المطابقة</button></td>
+                    </tr></tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/vault-common :: matchModal}"></div>
+</body>
+</html>

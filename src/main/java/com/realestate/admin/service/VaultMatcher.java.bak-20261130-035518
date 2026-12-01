@@ -1,0 +1,124 @@
+package com.realestate.admin.service;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Pure scoring logic for the smart match feature (no Spring, no database).
+ * Follows the product spec: purpose and city are essential, then weighted criteria out of 100.
+ * A criterion the request left empty takes its full weight.
+ */
+public final class VaultMatcher {
+
+    private VaultMatcher() { }
+
+    public static final class Config {
+        public int wCategory = 30, wDistrict = 25, wPrice = 25, wArea = 15, wUsage = 5;
+        public int exactMin = 85, similarMin = 65;
+        public int priceTol = 15, areaTol = 15;   // percent
+    }
+
+    /** Normalized description of a property (offer) or a request. Null means unknown. */
+    public static final class Spec {
+        public String purpose;                 // "sale" | "rent"
+        public Long categoryId;
+        public String categoryGroup;           // close categories share a group
+        public String city;                    // normalized name
+        public Set<String> districts = new HashSet<>();
+        public Double areaMin, areaMax, priceMin, priceMax;
+        public String usage;                   // "res" | "com" | "mixed"
+        public Long userId;
+    }
+
+    public static final class Result {
+        public final int score;
+        public final String grade;             // "exact" | "similar"
+        public final List<String> reasons;
+        Result(int score, String grade, List<String> reasons) {
+            this.score = score; this.grade = grade; this.reasons = reasons;
+        }
+    }
+
+    /** Returns null when the pair is not a match (essential mismatch or below the similar threshold). */
+    public static Result score(Spec offer, Spec request, Config c) {
+        if (offer.userId != null && offer.userId.equals(request.userId)) return null;
+        if (offer.purpose == null || request.purpose == null || !offer.purpose.equals(request.purpose)) return null;
+        if (offer.city == null || request.city == null || !offer.city.equals(request.city)) return null;
+
+        List<String> why = new ArrayList<>();
+        double got = 0;
+        int total = c.wCategory + c.wDistrict + c.wPrice + c.wArea + c.wUsage;
+        if (total <= 0) return null;
+
+        // category
+        if (request.categoryId == null) got += c.wCategory;
+        else if (offer.categoryId == null) got += c.wCategory * 0.5;
+        else if (offer.categoryId.equals(request.categoryId)) { got += c.wCategory; why.add("نفس التصنيف"); }
+        else if (offer.categoryGroup != null && offer.categoryGroup.equals(request.categoryGroup)) {
+            got += c.wCategory * 0.5; why.add("تصنيف قريب");
+        }
+
+        // district
+        if (request.districts.isEmpty()) got += c.wDistrict;
+        else if (offer.districts.isEmpty()) got += c.wDistrict * 0.5;
+        else {
+            boolean hit = false;
+            for (String d : offer.districts) if (request.districts.contains(d)) { hit = true; break; }
+            if (hit) { got += c.wDistrict; why.add("الحي ضمن أحياء الطلب"); }
+            else { got += c.wDistrict * 0.5; why.add("حي آخر في نفس المدينة"); }
+        }
+
+        got += rangePoints(offer.priceMin, offer.priceMax, request.priceMin, request.priceMax,
+                c.wPrice, c.priceTol, "السعر", "داخل الميزانية", why);
+        got += rangePoints(offer.areaMin, offer.areaMax, request.areaMin, request.areaMax,
+                c.wArea, c.areaTol, "المساحة", "داخل النطاق", why);
+
+        // usage
+        if (request.usage == null) got += c.wUsage;
+        else if (offer.usage == null) got += c.wUsage * 0.5;
+        else if (offer.usage.equals(request.usage)) { got += c.wUsage; why.add("نفس الاستخدام"); }
+        else if ("mixed".equals(offer.usage) || "mixed".equals(request.usage)) got += c.wUsage * 0.5;
+
+        int score = (int) Math.round(got * 100.0 / total);
+        String grade = score >= c.exactMin ? "exact" : (score >= c.similarMin ? "similar" : null);
+        return grade == null ? null : new Result(score, grade, why);
+    }
+
+    private static boolean pos(Double d) { return d != null && d > 0; }
+
+    /** Full weight if the request left it empty or the offer is inside; half within tolerance; else 0. */
+    private static double rangePoints(Double oMin, Double oMax, Double rMin, Double rMax,
+                                      int weight, int tolPct, String label, String insideText, List<String> why) {
+        if (!pos(rMin) && !pos(rMax)) return weight;                  // request left it empty
+        if (!pos(oMin) && !pos(oMax)) return weight * 0.5;            // offer value unknown
+        double oLo = pos(oMin) ? oMin : oMax, oHi = pos(oMax) ? oMax : oMin;
+        if (oLo > oHi) { double t = oLo; oLo = oHi; oHi = t; }
+        double rLo = pos(rMin) ? rMin : 0;
+        double rHi = pos(rMax) ? rMax : Double.MAX_VALUE;
+        if (oLo <= rHi && rLo <= oHi) { why.add(label + " " + insideText); return weight; }
+        double pct;
+        boolean above;
+        if (oLo > rHi) { pct = (oLo - rHi) / rHi * 100.0; above = true; }
+        else { pct = (rLo - oHi) / rLo * 100.0; above = false; }
+        int shown = (int) Math.round(pct);
+        why.add(label + (above ? " أعلى بـ " : " أقل بـ ") + shown + "%");
+        return pct <= tolPct ? weight * 0.5 : 0;
+    }
+
+    /** Arabic-aware name normalization for city and district comparison. */
+    public static String norm(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.isEmpty()) return null;
+        t = t.replaceAll("[\\u064B-\\u065F\\u0670\\u0640]", "")
+             .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+             .replace('ة', 'ه').replace('ى', 'ي')
+             .toLowerCase(Locale.ROOT)
+             .replaceAll("^(حي|مدينه|محافظه)\\s+", "")
+             .replaceAll("\\s+", " ").trim();
+        return t.isEmpty() ? null : t;
+    }
+}

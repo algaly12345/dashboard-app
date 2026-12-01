@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<body>
+<div th:fragment="body">
+  <div th:if="${d == null}" class="alert alert-warning mb-0">لم يعد هذا الطرف موجودًا (حُذف أو تغيّر).</div>
+  <div th:if="${d != null}" class="vx-md">
+
+    <div class="alert alert-warning py-2 px-3 small" th:if="${d.stale or d.changed}">
+      هذه المطابقة لم تعد قائمة بالمعطيات الحالية (تغيّر أحد الطرفين). تُحدَّث القائمة في الدورة القادمة.
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      <span class="vx-tag">الغرض: <b th:text="${d.purpose}"></b></span>
+      <span class="vx-tag">المدينة: <b th:text="${d.city}"></b></span>
+      <span class="vx-tag">الحالة: <b th:text="${d.statusLabel}"></b></span>
+      <span class="vx-tag">اكتُشفت: <b th:text="${d.created}"></b></span>
+    </div>
+
+    <div class="row g-3 align-items-stretch">
+      <!-- left (the vault item) -->
+      <div class="col-lg-5">
+        <div class="vx-side" th:classappend="${d.left.kind=='request'}?'req':'off'">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="vx-sub" th:text="${d.left.source}"></div>
+              <h5 class="mb-0" th:text="${d.left.title}"></h5></div>
+            <span class="badge-pill badge-tour" th:text="${d.left.kind=='request'?'طلب':'عقار'}"></span>
+          </div>
+          <dl class="vx-fields">
+            <th:block th:each="f : ${d.left.fields}"><dt th:text="${f.l}"></dt><dd th:text="${f.v}" style="white-space:pre-line"></dd></th:block>
+          </dl>
+          <div class="vx-contact" th:each="c : ${d.left.contacts}">
+            <div class="d-flex justify-content-between flex-wrap gap-2">
+              <span><b th:text="${c.l}"></b>: <span th:text="${c.v}"></span></span>
+              <span>
+                <span th:text="${c.phone}" dir="ltr"></span>
+                <a th:if="${c.wa != ''}" th:href="'https://wa.me/'+${c.wa}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0">واتساب</a>
+              </span>
+            </div>
+          </div>
+          <a class="btn btn-outline-secondary btn-sm mt-3" th:href="@{${d.left.link}}">فتح السجل</a>
+        </div>
+      </div>
+
+      <!-- center score -->
+      <div class="col-lg-2 d-flex flex-column justify-content-center">
+        <div class="vx-ring" th:style="'background:conic-gradient(' + (${d.grade=='exact'} ? 'var(--vx-ok)' : 'var(--vx-warn)') + ' 0 ' + ${d.score} + '%, var(--vx-soft) ' + ${d.score} + '% 100%)'">
+          <div><b th:text="${d.score}"></b><small>من 100</small></div>
+        </div>
+        <div class="text-center mt-2"><span class="vx-score" th:classappend="${d.grade}" th:text="${d.gradeLabel}"></span></div>
+        <div class="vx-link mt-2"><i class="bi bi-arrow-left-right"></i></div>
+      </div>
+
+      <!-- right (the counterpart) -->
+      <div class="col-lg-5">
+        <div class="vx-side" th:classappend="${d.right.kind=='request'}?'req':'off'">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="vx-sub" th:text="${d.right.source}"></div>
+              <h5 class="mb-0" th:text="${d.right.title}"></h5>
+              <div class="vx-sub" th:if="${d.right.subtitle != null}" th:text="${d.right.subtitle}"></div></div>
+            <span class="badge-pill badge-tour" th:text="${d.right.kind=='request'?'طلب':'عقار'}"></span>
+          </div>
+          <dl class="vx-fields">
+            <th:block th:each="f : ${d.right.fields}"><dt th:text="${f.l}"></dt><dd th:text="${f.v}" style="white-space:pre-line"></dd></th:block>
+          </dl>
+          <div class="vx-contact" th:each="c : ${d.right.contacts}">
+            <div class="d-flex justify-content-between flex-wrap gap-2">
+              <span><b th:text="${c.l}"></b>: <span th:text="${c.v}"></span></span>
+              <span>
+                <span th:text="${c.phone}" dir="ltr"></span>
+                <a th:if="${c.wa != ''}" th:href="'https://wa.me/'+${c.wa}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0">واتساب</a>
+              </span>
+            </div>
+          </div>
+          <a class="btn btn-outline-secondary btn-sm mt-3" th:if="${d.right.link != null}" th:href="@{${d.right.link}}">فتح العقار</a>
+          <details class="mt-3" th:if="${!#lists.isEmpty(d.right.all)}">
+            <summary class="small text-muted" style="cursor:pointer">كل بيانات الطرف المقابل (<span th:text="${#lists.size(d.right.all)}"></span> حقلًا)</summary>
+            <dl class="vx-fields mt-2" style="font-size:.8rem">
+              <th:block th:each="f : ${d.right.all}"><dt th:text="${f.l}" dir="ltr" style="text-align:left"></dt><dd th:text="${f.v}"></dd></th:block>
+            </dl>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <!-- breakdown -->
+    <div class="card section-card mt-3" th:if="${!#lists.isEmpty(d.parts)}">
+      <h6 class="mb-2">لماذا هذه الدرجة؟</h6>
+      <div class="vx-part" th:each="p : ${d.parts}">
+        <b th:text="${p.label}"></b>
+        <div class="vx-track"><div class="vx-fill" th:classappend="${p.level=='full'}?'ok':(${p.level=='half'}?'warn':'bad')" th:style="'width:'+${p.percent()}+'%'"></div></div>
+        <span><b th:text="${p.gotRounded()}"></b> / <span th:text="${p.max}"></span></span>
+        <span class="text-muted" th:text="${p.note}"></span>
+      </div>
+      <div class="vx-sub mt-2">الغرض والمدينة شرطان أساسيان وقد تحققا. معيار لم يحدده الطلب يأخذ وزنه كاملًا.</div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-3 justify-content-end">
+      <form method="post" th:action="@{/vault/matches/{id}/status(id=${d.id})}"><input type="hidden" name="status" value="contacted"><button class="btn btn-gold btn-sm" type="submit">تم التواصل</button></form>
+      <form method="post" th:action="@{/vault/matches/{id}/status(id=${d.id})}"><input type="hidden" name="status" value="done"><button class="btn btn-outline-secondary btn-sm" type="submit">انتهت بصفقة</button></form>
+      <form method="post" th:action="@{/vault/matches/{id}/status(id=${d.id})}"><input type="hidden" name="status" value="dismissed"><button class="btn btn-outline-secondary btn-sm" type="submit">استبعاد</button></form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

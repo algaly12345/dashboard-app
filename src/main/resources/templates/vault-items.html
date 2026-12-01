@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('سجلات ذاكرة العقار')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('vault')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'سجلات ذاكرة العقار')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h1 class="vx-title">سجلات ذاكرة العقار</h1>
+                <div th:replace="~{fragments/vault-common :: tabs('items')}"></div>
+            </div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+
+            <th:block th:if="${tableMissing}"><div th:replace="~{fragments/vault-common :: missing}"></div></th:block>
+            <th:block th:unless="${tableMissing}">
+            <form th:action="@{/vault/items}" method="get" class="card section-card mb-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label">بحث</label>
+                        <input type="text" name="q" th:value="${q}" class="form-control" placeholder="عميل، جوال، ملاحظة، مسوّق..."></div>
+                    <div class="col-md-2"><label class="form-label">الحالة</label>
+                        <select name="status" class="form-select"><option value="">الكل</option>
+                            <option th:each="e : ${statusMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fStatus}"></option></select></div>
+                    <div class="col-md-2"><label class="form-label">النوع</label>
+                        <select name="kind" class="form-select"><option value="">عقار وطلب</option>
+                            <option th:each="e : ${kindMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fKind}"></option></select></div>
+                    <div class="col-md-2"><label class="form-label">الغرض</label>
+                        <select name="purpose" class="form-select"><option value="">بيع وإيجار</option>
+                            <option th:each="e : ${purposeMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fPurpose}"></option></select></div>
+                    <div class="col-md-3"><label class="form-label">التصنيف</label>
+                        <select name="categoryId" class="form-select"><option value="">الكل</option>
+                            <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.label}" th:selected="${fCategory!=null and c.id==fCategory}"></option></select></div>
+                    <div class="col-md-3"><label class="form-label">المنطقة</label>
+                        <select name="regionId" class="form-select"><option value="">الكل</option>
+                            <option th:each="r : ${regions}" th:value="${r.id}" th:text="${r.label}" th:selected="${fRegion!=null and r.id==fRegion}"></option></select></div>
+                    <div class="col-md-3"><label class="form-label">المتابعة</label>
+                        <select name="due" class="form-select"><option value="">الكل</option>
+                            <option value="overdue" th:selected="${fDue=='overdue'}">متأخرة</option>
+                            <option value="today" th:selected="${fDue=='today'}">اليوم</option>
+                            <option value="week" th:selected="${fDue=='week'}">خلال 7 أيام</option></select></div>
+                    <div class="col-md-3"><label class="form-label">الترتيب</label>
+                        <select name="sort" class="form-select">
+                            <option value="new" th:selected="${fSort=='new'}">الأحدث</option>
+                            <option value="old" th:selected="${fSort=='old'}">الأقدم</option>
+                            <option value="follow" th:selected="${fSort=='follow'}">أقرب متابعة</option></select></div>
+                    <div class="col-md-3"><button type="submit" class="btn btn-gold w-100">تصفية</button></div>
+                </div>
+            </form>
+
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead><tr><th>#</th><th>النوع</th><th>الحالة</th><th>التصنيف</th><th>الموقع</th><th>المساحة</th><th>السعر</th><th>العميل</th><th>المسوّق</th><th>المتابعة</th></tr></thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td><a th:href="@{/vault/items/{id}(id=${r.id})}" th:text="${r.id}"></a></td>
+                        <td><span th:text="${r.kindLabel}"></span><br><small class="text-muted" th:text="${r.purposeLabel}"></small></td>
+                        <td><span class="badge-pill" th:classappend="${r.status=='new'}?'badge-tour':(${r.status=='active'}?'badge-active':(${r.status=='negotiating'}?'badge-sale':(${r.status=='closed'}?'badge-rent':'badge-disactive')))" th:text="${r.statusLabel}"></span></td>
+                        <td th:text="${r.category}"></td>
+                        <td><span th:text="${r.city}"></span><br><small class="text-muted" th:text="${r.districts}"></small></td>
+                        <td th:text="${r.area}"></td>
+                        <td th:text="${r.price}"></td>
+                        <td><span th:text="${r.clientName} ?: '—'"></span><br><small class="text-muted" th:text="${r.clientPhone}"></small></td>
+                        <td th:text="${r.brokerName}"></td>
+                        <td th:class="${r.overdue}?'text-danger fw-bold'" th:text="${r.followUp} ?: '—'"></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="10" class="text-center text-muted py-4">لا توجد سجلات مطابقة</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted small">الإجمالي <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
+                <div class="btn-group">
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page-1})}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page+1})}">التالي</a>
+                </div>
+            </nav>
+            </th:block>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>
