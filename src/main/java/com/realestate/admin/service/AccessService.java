@@ -312,7 +312,17 @@ public class AccessService {
             String ctype = String.valueOf(c.get("ct")).toLowerCase(Locale.ROOT);
             Object v;
             switch (key) {
-                case "id": continue;
+                case "id":
+                    if (extra.contains("auto_increment")) continue;
+                    if (type.contains("int")) {
+                        Long next = jdbc.queryForObject("select coalesce(max(id), 0) + 1 from admins", Long.class);
+                        v = next == null ? 1L : next;
+                    } else if (type.contains("char")) {
+                        v = java.util.UUID.randomUUID().toString();
+                    } else {
+                        return "نوع العمود id في جدول admins غير مدعوم: " + type;
+                    }
+                    break;
                 case "name": v = name.trim(); break;
                 case "email": v = email.trim(); break;
                 case "phone": v = phone == null ? "" : phone.trim(); break;
