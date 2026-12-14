@@ -127,6 +127,16 @@
                         <label class="form-label" th:text="#{estate.maxPrice}">Max price</label>
                         <input type="number" name="maxPrice" th:value="${maxPrice}" class="form-control" placeholder="—"/>
                     </div>
+                    <div class="col-md-2">
+                        <label class="form-label"><i class="bi bi-people"></i> مطابقة الطلبات</label>
+                        <select name="match" class="form-select">
+                            <option value="">الكل</option>
+                            <option value="any" th:selected="${match == 'any'}">لها مطابق أو شبيه</option>
+                            <option value="exact" th:selected="${match == 'exact'}">لها طلب مطابق</option>
+                            <option value="similar" th:selected="${match == 'similar'}">شبيه فقط</option>
+                            <option value="none" th:selected="${match == 'none'}">بدون طلبات</option>
+                        </select>
+                    </div>
                     <div class="col-md-3">
                         <div class="expired-toggle" th:classappend="${licenseExpired == 'true'} ? 'active' : ''">
                             <input type="checkbox" name="licenseExpired" value="true" class="form-check-input" id="expiredCheck"
@@ -155,6 +165,7 @@
                         <th th:text="#{estate.district}">District</th>
                         <th th:text="#{estate.adType}">Purpose</th>
                         <th th:text="#{estate.price}">Price</th>
+                        <th>طلبات مطابقة</th>
                         <th th:text="#{estate.views}">Views</th>
                         <th th:text="#{estate.status}">Status</th>
                         <th th:if="${not expiredOnly}" th:text="#{estate.date}">Date</th>
@@ -202,6 +213,14 @@
                             <span th:if="${e.advertisementType == 'إيجار'}" class="badge-pill badge-rent" th:text="#{estate.rent}">Rent</span>
                         </td>
                         <td th:text="|${e.price} #{estate.currency}|">0</td>
+                        <td th:with="rc=${reqCounts != null ? reqCounts.get(e.id) : null}">
+                            <button type="button" th:if="${rc != null and (rc[0] + rc[1]) > 0}" class="er-count"
+                                    th:data-id="${e.id}" onclick="openEstateRequests(this.dataset.id)" title="عرض الطلبات المطابقة">
+                                <i class="bi bi-people"></i> <span th:text="${rc[0] + rc[1]}">0</span>
+                                <small th:if="${rc[0] > 0}" th:text="'(' + ${rc[0]} + ' مطابق)'"></small>
+                            </button>
+                            <span th:unless="${rc != null and (rc[0] + rc[1]) > 0}" class="text-muted">0</span>
+                        </td>
                         <td th:text="${e.view}">0</td>
                         <td>
                             <span th:if="${e.status.name() == 'active'}" class="badge-pill badge-active" th:text="#{estate.active}">Active</span>
@@ -236,7 +255,7 @@
                         </td>
                     </tr>
                     <tr th:if="${estates.content.isEmpty()}">
-                        <td colspan="10" class="text-center text-muted py-4" th:text="#{estate.noResults}">No results</td>
+                        <td colspan="11" class="text-center text-muted py-4" th:text="#{estate.noResults}">No results</td>
                     </tr>
                     </tbody>
                 </table>
@@ -252,11 +271,11 @@
                 <div class="btn-group">
                     <a class="btn btn-outline-secondary btn-sm"
                        th:classappend="${estates.first} ? 'disabled' : ''"
-                       th:href="@{/estates(q=${q}, regionId=${regionId}, city=${city}, district=${district}, category=${category}, status=${status}, adType=${adType}, estateType=${estateType}, virtualTour=${virtualTour}, minPrice=${minPrice}, maxPrice=${maxPrice}, licenseExpired=${licenseExpired}, userId=${userId}, page=${estates.number - 1})}"
+                       th:href="@{/estates(q=${q}, regionId=${regionId}, city=${city}, district=${district}, category=${category}, status=${status}, adType=${adType}, estateType=${estateType}, virtualTour=${virtualTour}, minPrice=${minPrice}, maxPrice=${maxPrice}, licenseExpired=${licenseExpired}, userId=${userId}, match=${match}, page=${estates.number - 1})}"
                        th:text="#{common.prev}">Prev</a>
                     <a class="btn btn-outline-secondary btn-sm"
                        th:classappend="${estates.last} ? 'disabled' : ''"
-                       th:href="@{/estates(q=${q}, regionId=${regionId}, city=${city}, district=${district}, category=${category}, status=${status}, adType=${adType}, estateType=${estateType}, virtualTour=${virtualTour}, minPrice=${minPrice}, maxPrice=${maxPrice}, licenseExpired=${licenseExpired}, userId=${userId}, page=${estates.number + 1})}"
+                       th:href="@{/estates(q=${q}, regionId=${regionId}, city=${city}, district=${district}, category=${category}, status=${status}, adType=${adType}, estateType=${estateType}, virtualTour=${virtualTour}, minPrice=${minPrice}, maxPrice=${maxPrice}, licenseExpired=${licenseExpired}, userId=${userId}, match=${match}, page=${estates.number + 1})}"
                        th:text="#{common.next}">Next</a>
                 </div>
             </nav>
@@ -458,6 +477,54 @@
             if (!e.target.closest('.advertiser-search-dropdown')) results.classList.remove('open');
         });
     })();
+</script>
+<style>
+.er-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.er-title{font-weight:800;font-size:1.05rem}
+.er-sub{display:flex;gap:6px;margin-top:6px}
+.er-pill{border-radius:999px;padding:2px 12px;font-size:.78rem;font-weight:700}
+.er-pill.ok{background:#e3f6ea;color:#12804a}.er-pill.warn{background:#fff1d6;color:#a86a00}
+.er-empty{text-align:center;color:#8a86a3;padding:40px 0}.er-empty i{font-size:2.2rem;display:block;margin-bottom:8px}
+.er-list{display:flex;flex-direction:column;gap:10px}
+.er-card{display:grid;grid-template-columns:74px 1fr 210px;gap:14px;align-items:center;border:1px solid #e8e4f3;border-radius:14px;padding:12px 14px;background:#fff}
+.er-score{width:64px;height:64px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:#e0a21a}
+.er-score.exact{background:#1aa564}.er-score b{font-size:1.25rem;line-height:1}.er-score small{font-size:.62rem;opacity:.95}
+.er-line1{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.er-id{font-weight:800}
+.er-chip{background:#f1eefc;color:#4a3aa8;border-radius:8px;padding:1px 9px;font-size:.78rem}
+.er-muted{color:#9a96b0;font-size:.76rem}
+.er-line2{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px;font-size:.84rem;color:#3f3b57}
+.er-reasons{margin-top:6px;font-size:.76rem;color:#7a768f}
+.er-notes{margin-top:4px;font-size:.78rem;color:#5b5774;background:#faf9ff;border-radius:8px;padding:4px 8px}
+.er-contact{border-inline-start:1px dashed #ddd8ee;padding-inline-start:14px}
+.er-who{font-weight:700;font-size:.88rem}.er-phone{font-size:.8rem;color:#6b6786;margin:2px 0 8px}
+.er-actions{display:flex;gap:6px;flex-wrap:wrap}
+.er-btn{border-radius:9px;padding:4px 11px;font-size:.78rem;font-weight:700;text-decoration:none;color:#fff;display:inline-flex;gap:5px;align-items:center}
+.er-btn.wa{background:#25a244}.er-btn.tel{background:#4a3aa8}
+.er-count{border:0;border-radius:999px;background:#ece8ff;color:#4a3aa8;font-weight:800;padding:3px 12px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.er-count:hover{background:#4a3aa8;color:#fff}
+.er-count small{font-weight:600;opacity:.8}
+@media(max-width:760px){.er-card{grid-template-columns:64px 1fr}.er-contact{grid-column:1/-1;border:0;padding:0}}
+</style>
+<div id="erModalBackdrop" class="advertiser-modal-backdrop" onclick="closeEstateRequests()">
+    <div class="advertiser-modal" onclick="event.stopPropagation()" style="max-width:920px;width:96vw;max-height:88vh;overflow:auto;">
+        <button type="button" class="advertiser-modal-close" onclick="closeEstateRequests()"><i class="bi bi-x-lg"></i></button>
+        <div id="erModalBody"></div>
+    </div>
+</div>
+<script>
+    function openEstateRequests(id) {
+        var body = document.getElementById('erModalBody');
+        body.innerHTML = '<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm"></span> جارٍ التحميل...</div>';
+        document.getElementById('erModalBackdrop').classList.add('open');
+        fetch('/estates/' + id + '/matching-requests', {credentials: 'same-origin'})
+            .then(function (r) { return r.text(); })
+            .then(function (h) { body.innerHTML = h; })
+            .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر تحميل الطلبات</div>'; });
+    }
+    function closeEstateRequests() {
+        document.getElementById('erModalBackdrop').classList.remove('open');
+    }
 </script>
 <!-- Responsible employee fetch modal -->
 <div id="responsibleModalBackdrop" class="advertiser-modal-backdrop" onclick="closeResponsibleModal(event)">

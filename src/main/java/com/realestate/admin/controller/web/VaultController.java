@@ -48,11 +48,28 @@ public class VaultController {
                         @RequestParam(required = false) String due,
                         @RequestParam(defaultValue = "new") String sort,
                         @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(required = false) String created,
+                        @RequestParam(required = false) String from,
+                        @RequestParam(required = false) String to,
                         Model model) {
         model.addAttribute("tableMissing", !vault.tableExists());
         if (vault.tableExists()) {
-            Map<String, Object> res = vault.search(q, status, kind, purpose, categoryId, regionId, due, sort, page, 20);
+            Map<String, Object> res = vault.search(q, status, kind, purpose, categoryId, regionId, due, sort, page, 20, created, from, to);
             model.addAllAttributes(res);
+            try {
+                @SuppressWarnings("unchecked")
+                java.util.List<java.util.Map<String, Object>> rows = (java.util.List<java.util.Map<String, Object>>) res.get("rows");
+                java.util.List<Long> ids = new java.util.ArrayList<>();
+                for (java.util.Map<String, Object> r : rows) ids.add(((Number) r.get("id")).longValue());
+                java.util.Map<Long, int[]> mc = matches.countsForItems(ids);
+                for (java.util.Map<String, Object> r : rows) {
+                    int[] c = mc.get(((Number) r.get("id")).longValue());
+                    r.put("mExact", c == null ? 0 : c[0]);
+                    r.put("mSimilar", c == null ? 0 : c[1]);
+                    r.put("mTotal", c == null ? 0 : c[0] + c[1]);
+                }
+            } catch (RuntimeException ignored) { }
+            model.addAttribute("catChips", vault.categoryCounts());
             model.addAttribute("categories", vault.categoryOptions());
             model.addAttribute("regions", vault.regionOptions());
         }
@@ -64,10 +81,20 @@ public class VaultController {
         model.addAttribute("fRegion", regionId);
         model.addAttribute("fDue", due);
         model.addAttribute("fSort", sort);
+        model.addAttribute("fCreated", created);
+        model.addAttribute("fFrom", from);
+        model.addAttribute("fTo", to);
         model.addAttribute("statusMap", VaultService.STATUS);
         model.addAttribute("kindMap", VaultService.KIND);
         model.addAttribute("purposeMap", VaultService.PURPOSE);
         return "vault-items";
+    }
+
+    @GetMapping("/items/{id}/matches")
+    public String itemMatches(@PathVariable long id, Model model) {
+        model.addAttribute("matches", matches.tableExists() ? matches.forItem(id) : java.util.Collections.emptyList());
+        model.addAttribute("itemId", id);
+        return "vault-item-matches :: body";
     }
 
     @GetMapping("/items/{id}")

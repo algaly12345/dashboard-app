@@ -36,6 +36,7 @@ public class AccessService {
     static {
         MODULES.put("dashboard", "لوحة التحكم");
         MODULES.put("estates", "العقارات");
+        MODULES.put("requests", "الطلبات");
         MODULES.put("offers", "العروض والخدمات");
         MODULES.put("users", "المستخدمون");
         MODULES.put("reports", "التقارير");
@@ -49,7 +50,7 @@ public class AccessService {
     /** URL prefix to module. Longest prefix wins. Anything not listed stays open to every signed-in admin. */
     private static final String[][] PREFIXES = {
         {"/vault/matches", "matches"}, {"/vault", "vault"}, {"/dashboard", "dashboard"},
-        {"/estates", "estates"}, {"/offers", "offers"}, {"/users", "users"},
+        {"/estates", "estates"}, {"/requests", "requests"}, {"/offers", "offers"}, {"/users", "users"},
         {"/property-reports", "reports"}, {"/reports", "reports"}, {"/notifications", "notifications"},
         {"/settings", "settings"}, {"/access", "access"}
     };
@@ -61,6 +62,7 @@ public class AccessService {
         Cached(boolean full, Set<String> perms) { this.full = full; this.perms = perms; }
     }
 
+    /** MySQL tinyint(1) arrives as Boolean from the driver, other flag columns as Number. */
     private static boolean truthy(Object o) {
         if (o instanceof Boolean b) return b;
         return o instanceof Number n && n.intValue() == 1;

@@ -246,7 +246,7 @@ public class VaultService {
             row.put("brokerPhone", text(m.get("broker_phone")));
             row.put("clientName", text(m.get("client_name")));
             row.put("clientPhone", text(m.get("client_phone")));
-            row.put("clientWa", phoneDigits == null || phoneDigits.isEmpty() ? null : phoneDigits);
+            row.put("clientWa", Phones.wa(text(m.get("client_phone"))));
             row.put("clientRole", role == null ? null : ROLE.getOrDefault(role, role));
             row.put("followUp", followUp);
             row.put("overdue", overdue);
@@ -262,7 +262,7 @@ public class VaultService {
 
     public Map<String, Object> search(String q, String status, String kind, String purpose,
                                       Long categoryId, Long regionId, String due, String sort,
-                                      int page, int size) {
+                                      int page, int size, String created, String from, String to) {
         StringBuilder where = new StringBuilder(" where 1=1");
         List<Object> args = new ArrayList<>();
 
@@ -293,6 +293,29 @@ public class VaultService {
         } else if ("week".equals(due)) {
             where.append(" and v.follow_up_at between curdate() and date_add(curdate(), interval 6 day)")
                  .append(" and v.status in ").append(OPEN_STATUSES);
+        }
+        if ("today".equals(created)) {
+            where.append(" and date(v.created_at) = curdate()");
+        } else if ("yesterday".equals(created)) {
+            where.append(" and date(v.created_at) = date_sub(curdate(), interval 1 day)");
+        } else if ("week".equals(created)) {
+            where.append(" and v.created_at >= date_sub(curdate(), interval 6 day)");
+        } else if ("month".equals(created)) {
+            where.append(" and date_format(v.created_at, '%Y-%m') = date_format(curdate(), '%Y-%m')");
+        } else if ("30".equals(created)) {
+            where.append(" and v.created_at >= date_sub(curdate(), interval 29 day)");
+        } else if ("90".equals(created)) {
+            where.append(" and v.created_at >= date_sub(curdate(), interval 89 day)");
+        } else if ("year".equals(created)) {
+            where.append(" and year(v.created_at) = year(curdate())");
+        }
+        if (from != null && from.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            where.append(" and date(v.created_at) >= ?");
+            args.add(from);
+        }
+        if (to != null && to.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            where.append(" and date(v.created_at) <= ?");
+            args.add(to);
         }
         String term = text(q);
         if (term != null) {
@@ -348,6 +371,17 @@ public class VaultService {
 
     public boolean delete(long id) {
         return jdbc.update("delete from vault_items where id = ?", id) > 0;
+    }
+
+    /** Categories that have records, with counts: used for the quick filter chips. */
+    public List<Map<String, Object>> categoryCounts() {
+        try {
+            return jdbc.queryForList("select v.category_id as id, coalesce(c.name_ar, c.name, 'غير محدد') as label, count(*) as n"
+                    + " from vault_items v left join categories c on c.id = v.category_id"
+                    + " group by v.category_id, label order by n desc");
+        } catch (RuntimeException e) {
+            return new ArrayList<>();
+        }
     }
 
     public List<Map<String, Object>> categoryOptions() {

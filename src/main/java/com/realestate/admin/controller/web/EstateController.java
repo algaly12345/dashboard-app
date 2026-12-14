@@ -34,6 +34,7 @@ public class EstateController {
     private final com.realestate.admin.repository.RegionLiteRepository regionLiteRepository;
     private final com.realestate.admin.repository.CityLiteRepository cityLiteRepository;
     private final com.realestate.admin.repository.DistrictLiteRepository districtLiteRepository;
+    private final com.realestate.admin.service.VaultMatchService vaultMatchService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
 
@@ -54,6 +55,7 @@ public String list(@RequestParam(required = false) String q,
                     @RequestParam(required = false) String userId,
                     @RequestParam(required = false) Integer regionId,
                     @RequestParam(required = false) String district,
+                    @RequestParam(required = false) String match,
                     @RequestParam(defaultValue = "0") int page,
                     Model model) {
 
@@ -68,25 +70,30 @@ public String list(@RequestParam(required = false) String q,
     boolean locationFilter = regionId != null
             || (city != null && !city.isBlank())
             || (district != null && !district.isBlank());
+    java.util.Set<Long> matchIds = null;
+    if (match != null && !match.isBlank()) {
+        try { matchIds = vaultMatchService.estateIdsByMatch(match); } catch (RuntimeException ignored) { }
+    }
+    boolean inMemory = locationFilter || matchIds != null;
 
     Page<Estate> result;
     if (expiredOnly) {
-        if (locationFilter) {
+        if (inMemory) {
             List<Estate> all = applyLocationFilters(
                     estateRepository.findExpiredLicenses(zoneIdLong, org.springframework.data.domain.Pageable.unpaged()),
-                    regionId, city, district);
+                    regionId, city, district, matchIds);
             result = pageOf(all, page);
         } else {
             List<Estate> expired = estateRepository.findExpiredLicenses(zoneIdLong, PageRequest.of(page, 12));
             long total = estateRepository.countExpiredLicenses(zoneIdLong);
             result = new org.springframework.data.domain.PageImpl<>(expired, PageRequest.of(page, 12), total);
         }
-    } else if (locationFilter) {
+    } else if (inMemory) {
         List<Estate> all = estateRepository.search(
                 blankToNull(q), statusEnum, null, blankToNull(category), blankToNull(adType),
                 blankToNull(estateType), virtualTourBool, minPriceVal, maxPriceVal, zoneIdLong, userIdLong,
                 org.springframework.data.domain.Pageable.unpaged()).getContent();
-        result = pageOf(applyLocationFilters(all, regionId, city, district), page);
+        result = pageOf(applyLocationFilters(all, regionId, city, district, matchIds), page);
     } else {
         result = estateRepository.search(
                 blankToNull(q), statusEnum, blankToNull(city), blankToNull(category), blankToNull(adType),
@@ -119,6 +126,12 @@ public String list(@RequestParam(required = false) String q,
     }
 
     model.addAttribute("estates", result);
+    java.util.Map<Long, int[]> reqCounts = new java.util.HashMap<>();
+    try {
+        reqCounts = vaultMatchService.requestCountsForEstates(
+                result.getContent().stream().map(Estate::getId).filter(java.util.Objects::nonNull).toList());
+    } catch (RuntimeException ignored) { }
+    model.addAttribute("reqCounts", reqCounts);
     model.addAttribute("estateUsers", estateUsers);
     model.addAttribute("cities", cities);
     model.addAttribute("regionsLite", regionLiteRepository.findAllOrderByName());
@@ -137,6 +150,7 @@ public String list(@RequestParam(required = false) String q,
     model.addAttribute("licenseExpired", licenseExpired);
     model.addAttribute("regionId", regionId);
     model.addAttribute("district", district);
+    model.addAttribute("match", match);
     model.addAttribute("allCities", cityLiteRepository.findAll().stream()
             .map(x -> x.getNameAr().trim()).distinct().sorted().toList());
     model.addAttribute("allDistricts", estateRepository.findDistinctDistricts(null, null));
@@ -522,7 +536,7 @@ public String uploadImage(@PathVariable Long id, @RequestParam("files") Multipar
     }
 
     /** Same location logic as the property report: region -> its cities, city (trimmed), district (without the "حي" prefix). */
-    private List<Estate> applyLocationFilters(List<Estate> list, Integer regionId, String city, String district) {
+    private List<Estate> applyLocationFilters(List<Estate> list, Integer regionId, String city, String district, java.util.Set<Long> matchIds) {
         List<Estate> out = list;
         if (regionId != null) {
             java.util.Set<String> regionCities = cityLiteRepository.findByRegionIdOrderByNameAr(regionId).stream()
@@ -544,6 +558,10 @@ public String uploadImage(@PathVariable Long id, @RequestParam("files") Multipar
                     .filter(e -> e.getDistricts() != null
                             && wanted.equals(normalizeDistrictName(e.getDistricts())))
                     .toList();
+        }
+        if (matchIds != null) {
+            final java.util.Set<Long> ids = matchIds;
+            out = out.stream().filter(e -> ids.contains(e.getId())).toList();
         }
         return out;
     }

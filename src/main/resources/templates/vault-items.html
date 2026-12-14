@@ -21,8 +21,36 @@
 
             <th:block th:if="${tableMissing}"><div th:replace="~{fragments/vault-common :: missing}"></div></th:block>
             <th:block th:unless="${tableMissing}">
-            <form th:action="@{/vault/items}" method="get" class="card section-card mb-3">
+            <form th:action="@{/vault/items}" method="get" class="card section-card mb-3" id="vxItemsForm">
+                <input type="hidden" name="created" id="vxCreated" th:value="${fCreated}">
+                <div class="mb-2">
+                    <div class="small text-muted mb-1">تاريخ الإضافة</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == null or fCreated == ''} ? 'on'" data-created="">الكل</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == 'today'} ? 'on'" data-created="today">اليوم</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == 'yesterday'} ? 'on'" data-created="yesterday">أمس</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == 'week'} ? 'on'" data-created="week">هذا الأسبوع</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == 'month'} ? 'on'" data-created="month">هذا الشهر</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == '30'} ? 'on'" data-created="30">آخر 30 يومًا</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == '90'} ? 'on'" data-created="90">آخر 3 أشهر</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCreated == 'year'} ? 'on'" data-created="year">هذه السنة</button>
+                    </div>
+                </div>
+                <div class="mb-2" th:if="${catChips != null and !#lists.isEmpty(catChips)}">
+                    <div class="small text-muted mb-1">الأقسام</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${fCategory == null} ? 'on'" data-cat="">الكل</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:each="c : ${catChips}" th:if="${c.id != null}"
+                                th:classappend="${fCategory != null and fCategory == c.id} ? 'on'" th:data-cat="${c.id}">
+                            <span th:text="${c.label}"></span> <span class="badge bg-light text-dark" th:text="${c.n}"></span>
+                        </button>
+                    </div>
+                </div>
                 <div class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label">من تاريخ</label>
+                        <input type="date" name="from" th:value="${fFrom}" class="form-control"></div>
+                    <div class="col-md-3"><label class="form-label">إلى تاريخ</label>
+                        <input type="date" name="to" th:value="${fTo}" class="form-control"></div>
                     <div class="col-md-3"><label class="form-label">بحث</label>
                         <input type="text" name="q" th:value="${q}" class="form-control" placeholder="عميل، جوال، ملاحظة، مسوّق..."></div>
                     <div class="col-md-2"><label class="form-label">الحالة</label>
@@ -35,7 +63,7 @@
                         <select name="purpose" class="form-select"><option value="">بيع وإيجار</option>
                             <option th:each="e : ${purposeMap}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key==fPurpose}"></option></select></div>
                     <div class="col-md-3"><label class="form-label">التصنيف</label>
-                        <select name="categoryId" class="form-select"><option value="">الكل</option>
+                        <select name="categoryId" id="vxCatSel" class="form-select"><option value="">الكل</option>
                             <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.label}" th:selected="${fCategory!=null and c.id==fCategory}"></option></select></div>
                     <div class="col-md-3"><label class="form-label">المنطقة</label>
                         <select name="regionId" class="form-select"><option value="">الكل</option>
@@ -56,7 +84,7 @@
 
             <div class="card table-card">
                 <table class="data-table">
-                    <thead><tr><th>#</th><th>النوع</th><th>الحالة</th><th>التصنيف</th><th>الموقع</th><th>المساحة</th><th>السعر</th><th>العميل</th><th>المسوّق</th><th>المتابعة</th></tr></thead>
+                    <thead><tr><th>#</th><th>النوع</th><th>الحالة</th><th>التصنيف</th><th>الموقع</th><th>المساحة</th><th>السعر</th><th>العميل</th><th>المسوّق</th><th>المطابقات</th><th>أُضيف</th><th>المتابعة</th></tr></thead>
                     <tbody>
                     <tr th:each="r : ${rows}">
                         <td><a th:href="@{/vault/items/{id}(id=${r.id})}" th:text="${r.id}"></a></td>
@@ -68,17 +96,25 @@
                         <td th:text="${r.price}"></td>
                         <td><span th:text="${r.clientName} ?: '—'"></span><br><small class="text-muted" th:text="${r.clientPhone}"></small></td>
                         <td th:text="${r.brokerName}"></td>
+                        <td>
+                            <a th:if="${r.mTotal > 0}" class="btn btn-sm btn-outline-success fw-bold vx-mlink" th:data-id="${r.id}"
+                               th:href="@{/vault/items/{id}(id=${r.id})} + '#matches'">
+                                <span th:text="${r.mTotal}"></span><small th:if="${r.mExact > 0}" class="ms-1" th:text="'(' + ${r.mExact} + ' مطابق)'"></small>
+                            </a>
+                            <span th:if="${r.mTotal == 0}" class="text-muted">0</span>
+                        </td>
+                        <td><small class="text-muted" th:text="${r.created}"></small></td>
                         <td th:class="${r.overdue}?'text-danger fw-bold'" th:text="${r.followUp} ?: '—'"></td>
                     </tr>
-                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="10" class="text-center text-muted py-4">لا توجد سجلات مطابقة</td></tr>
+                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="12" class="text-center text-muted py-4">لا توجد سجلات مطابقة</td></tr>
                     </tbody>
                 </table>
             </div>
             <nav class="d-flex justify-content-between align-items-center mt-3">
                 <span class="text-muted small">الإجمالي <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
                 <div class="btn-group">
-                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page-1})}">السابق</a>
-                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},page=${page+1})}">التالي</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},created=${fCreated},from=${fFrom},to=${fTo},page=${page-1})}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/vault/items(q=${q},status=${fStatus},kind=${fKind},purpose=${fPurpose},categoryId=${fCategory},regionId=${fRegion},due=${fDue},sort=${fSort},created=${fCreated},from=${fFrom},to=${fTo},page=${page+1})}">التالي</a>
                 </div>
             </nav>
             </th:block>
@@ -86,5 +122,56 @@
         </div>
     </div>
 </div>
+<style>
+.vx-chipb{border:1px solid #d9d4ea;background:#fff;color:#4b4568;border-radius:999px;padding:3px 12px;font-size:.82rem}
+.vx-chipb.on{background:var(--violet,#6d4aff);border-color:var(--violet,#6d4aff);color:#fff}
+.vx-chipb.on .badge{background:rgba(255,255,255,.25)!important;color:#fff!important}
+</style>
+<div id="vxListOv" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,16,40,.55);overflow:auto;padding:4vh 12px">
+  <div style="max-width:980px;margin:0 auto;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #eee">
+      <b>المطابقات</b>
+      <button type="button" id="vxListClose" class="btn btn-sm btn-outline-secondary">إغلاق ✕</button>
+    </div>
+    <div class="vx" id="vxItemMatchesBody" style="padding:14px 16px"></div>
+  </div>
+</div>
+<div th:replace="~{fragments/vault-common :: matchModal}"></div>
+<script>
+(function () {
+  var ov = document.getElementById('vxListOv'), body = document.getElementById('vxItemMatchesBody');
+  function show() { ov.style.display = 'block'; document.body.style.overflow = 'hidden'; }
+  function hide() { ov.style.display = 'none'; document.body.style.overflow = ''; }
+  document.getElementById('vxListClose').addEventListener('click', hide);
+  ov.addEventListener('click', function (e) { if (e.target === ov) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+
+  var form = document.getElementById('vxItemsForm');
+  document.querySelectorAll('[data-created]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById('vxCreated').value = b.getAttribute('data-created'); form.submit(); });
+  });
+  document.querySelectorAll('[data-cat]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById('vxCatSel').value = b.getAttribute('data-cat'); form.submit(); });
+  });
+
+  // match count link: opens the list in an overlay; without JS (or on failure) it goes to the record page
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a.vx-mlink') : null;
+    if (!a) return;
+    e.preventDefault();
+    body.innerHTML = '<div style="text-align:center;color:#888;padding:40px">جارٍ التحميل...</div>';
+    show();
+    fetch('/vault/items/' + a.getAttribute('data-id') + '/matches', {credentials: 'same-origin'})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (h) { body.innerHTML = h; })
+      .catch(function () { window.location.href = a.getAttribute('href'); });
+  });
+
+  window.vxOpenFromList = function (id) {
+    hide();
+    if (typeof window.vxOpenMatch === 'function') window.vxOpenMatch(id);
+  };
+})();
+</script>
 </body>
 </html>

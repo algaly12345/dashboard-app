@@ -63,7 +63,7 @@
                 </div>
             </div>
 
-            <div class="card section-card mt-3">
+            <div class="card section-card mt-3" id="matches">
                 <div style="font-weight:700" class="mb-2">المطابقات لهذا العنصر <span class="text-muted small" th:text="'(' + ${#lists.size(matches)} + ')'"></span></div>
                 <p th:if="${#lists.isEmpty(matches)}" class="text-muted mb-0">لا توجد مطابقات حاليًا. تُحسب كل 10 دقائق.</p>
                 <table class="data-table" th:unless="${#lists.isEmpty(matches)}">

@@ -6,3 +6,4 @@ target/
 
 # Firebase service account key - never commit
 src/main/resources/firebase-service-account.json
+*.bak-*

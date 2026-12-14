@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="body">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div style="font-weight:700">مطابقات السجل #<span th:text="${itemId}"></span> <span class="text-muted small" th:text="'(' + ${#lists.size(matches)} + ')'"></span></div>
+    <a class="btn btn-sm btn-outline-secondary" th:href="@{/vault/items/{id}(id=${itemId})}">صفحة السجل</a>
+  </div>
+  <p th:if="${#lists.isEmpty(matches)}" class="text-muted mb-0">لا توجد مطابقات حاليًا.</p>
+  <table class="data-table" th:unless="${#lists.isEmpty(matches)}">
+    <thead><tr><th>الدرجة</th><th>الطرف المقابل</th><th>الأسباب</th><th>التواصل</th><th></th></tr></thead>
+    <tbody><tr th:each="m : ${matches}">
+      <td><span class="vx-score" th:classappend="${m.grade}" th:text="${m.score}"></span><br><small class="text-muted" th:text="${m.gradeLabel}"></small></td>
+      <td><span class="badge-pill badge-tour" th:text="${m.cpLabel}"></span> <span th:text="${m.summary}"></span></td>
+      <td><small class="text-muted" th:text="${m.reasons}"></small></td>
+      <td><span th:text="${m.contact_name}"></span> <small th:text="${m.contact_phone}" dir="ltr"></small></td>
+      <td><button type="button" class="btn btn-gold btn-sm" th:data-id="${m.id}" onclick="vxOpenFromList(this.dataset.id)">التفاصيل</button></td>
+    </tr></tbody>
+  </table>
+</div>
+</body>
+</html>

@@ -151,7 +151,35 @@ public class VaultMatchService {
             String key = s.contains(".") ? s.substring(0, s.indexOf('.')) : s;
             return VaultMatcher.norm(cities.get(key));
         }
-        return VaultMatcher.norm(s);
+        return textCity(s, cities);
+    }
+
+    private Map<String, String> knownFor;
+    private java.util.Set<String> known;
+
+    /** Free-text city such as "القويعية - الرويضة" or "مدينه الجبيل الصناعيه": pick the part that is a known city. */
+    private String textCity(String s, Map<String, String> cities) {
+        if (known == null || knownFor != cities) {
+            java.util.Set<String> k = new java.util.HashSet<>();
+            for (String v : cities.values()) { String n = VaultMatcher.norm(v); if (n != null) k.add(n); }
+            known = k; knownFor = cities;
+        }
+        String whole = tidyCity(VaultMatcher.norm(s));
+        if (whole == null || known.contains(whole)) return whole;
+        String first = null;
+        for (String part : s.split("\\s+-\\s+|\\s*[-–/،,]\\s*")) {
+            String n = tidyCity(VaultMatcher.norm(part));
+            if (n == null) continue;
+            if (first == null) first = n;
+            if (known.contains(n)) return n;
+        }
+        return first != null ? first : whole;
+    }
+
+    private static String tidyCity(String n) {
+        if (n == null) return null;
+        n = n.replaceAll("^(اماره منطقه|امارة منطقة)\\s+", "").replaceAll("\\s+الصناعيه$", "").trim();
+        return n.isEmpty() ? null : n;
     }
 
     private void addDistricts(Spec spec, Object o, Map<String, String> districts) {
@@ -228,6 +256,41 @@ public class VaultMatchService {
         return s;
     }
 
+    // ------------------------------------------------------------------ request districts (pivot table)
+
+    /** Districts of app requests live in the pivot table estate_request_district. Returns request id to normalized names. */
+    private Map<String, java.util.Set<String>> requestDistricts(Map<String, String> districts) {
+        Map<String, java.util.Set<String>> out = new HashMap<>();
+        try {
+            String reqCol = null, distCol = null;
+            for (Map<String, Object> c : jdbc.queryForList(
+                    "select column_name as n from information_schema.columns where table_schema = database()"
+                  + " and table_name = 'estate_request_district'")) {
+                String n = String.valueOf(c.get("n"));
+                String l = n.toLowerCase(Locale.ROOT);
+                if (l.contains("request") && reqCol == null) reqCol = n;
+                else if (l.contains("district") && distCol == null) distCol = n;
+            }
+            if (reqCol == null || distCol == null) return out;
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "select `" + reqCol + "` as rid, `" + distCol + "` as did from estate_request_district")) {
+                if (r.get("rid") == null || r.get("did") == null) continue;
+                String name = VaultMatcher.norm(districts.get(String.valueOf(r.get("did")).replaceAll("\\.0+$", "")));
+                if (name != null) out.computeIfAbsent(String.valueOf(r.get("rid")), k -> new java.util.HashSet<>()).add(name);
+            }
+        } catch (RuntimeException ignored) {
+            // pivot table missing: requests simply have no district
+        }
+        return out;
+    }
+
+    private static void mergeDistricts(Spec s, Map<String, Object> row, Map<String, java.util.Set<String>> byRequest) {
+        Object id = row.get("id");
+        if (id == null) return;
+        java.util.Set<String> d = byRequest.get(String.valueOf(id));
+        if (d != null) s.districts.addAll(d);
+    }
+
     // ------------------------------------------------------------------ run
 
     /** Returns a short report text. Safe to call from the scheduler and from the admin button. */
@@ -296,11 +359,13 @@ public class VaultMatchService {
                 estates.add(c);
             }
             List<Cand> requests = new ArrayList<>();
+            Map<String, java.util.Set<String>> reqDistricts = requestDistricts(districts);
             for (Map<String, Object> raw : jdbc.queryForList("select * from estate_requests")) {
                 Map<String, Object> r = lower(raw);
                 Cand c = new Cand();
                 c.type = "estate_request"; c.id = lng(r.get("id")) == null ? 0 : lng(r.get("id"));
                 c.spec = specFrom(r, cities, districts, groups);
+                mergeDistricts(c.spec, r, reqDistricts);
                 c.contactUserId = c.spec.userId;
                 c.contactName = c.spec.userId == null ? null : userNames.get(String.valueOf(c.spec.userId));
                 c.contactPhone = c.spec.userId == null ? null : userPhones.get(String.valueOf(c.spec.userId));
@@ -400,11 +465,9 @@ public class VaultMatchService {
             o.put("cpLabel", "estate".equals(ct) ? "عقار منشور" : ("estate_request".equals(ct) ? "طلب في التطبيق" : "ذاكرة عقار"));
             o.put("statusLabel", MSTATUS.getOrDefault(String.valueOf(r.get("status")), String.valueOf(r.get("status"))));
             Object ph = r.get("client_phone");
-            String digits = ph == null ? "" : ph.toString().replaceAll("[^0-9]", "");
-            o.put("clientWa", digits.isEmpty() ? null : digits);
+            o.put("clientWa", Phones.wa(ph == null ? null : ph.toString()));
             Object cph = r.get("contact_phone");
-            String cd = cph == null ? "" : cph.toString().replaceAll("[^0-9]", "");
-            o.put("contactWa", cd.isEmpty() ? null : cd);
+            o.put("contactWa", Phones.wa(cph == null ? null : cph.toString()));
             out.add(o);
         }
         Map<String, Object> res = new LinkedHashMap<>();
@@ -430,6 +493,26 @@ public class VaultMatchService {
     public boolean setStatus(long id, String status) {
         if (!MSTATUS.containsKey(status)) return false;
         return jdbc.update("update vault_matches set status = ?, updated_at = updated_at where id = ?", status, id) > 0;
+    }
+
+    /** Number of live matches (exact, similar) per vault item id. */
+    public Map<Long, int[]> countsForItems(java.util.Collection<Long> ids) {
+        Map<Long, int[]> out = new HashMap<>();
+        if (ids == null || ids.isEmpty() || !tableExists()) return out;
+        Config cfg = loadConfig();
+        StringBuilder ph = new StringBuilder();
+        List<Object> args = new ArrayList<>();
+        for (Long id : ids) { ph.append(ph.length() == 0 ? "?" : ",?"); args.add(id); }
+        for (Map<String, Object> r : jdbc.queryForList(
+                "select vault_item_id as id, score from vault_matches where stale = 0 and status <> 'dismissed'"
+              + " and vault_item_id in (" + ph + ")", args.toArray())) {
+            Long id = lng(r.get("id"));
+            if (id == null) continue;
+            int sc = ((Number) r.get("score")).intValue();
+            int[] c = out.computeIfAbsent(id, k -> new int[2]);
+            c[sc >= cfg.exactMin ? 0 : 1]++;
+        }
+        return out;
     }
 
     public List<Map<String, Object>> forItem(long itemId) {
@@ -504,8 +587,8 @@ public class VaultMatchService {
         contacts.add(c1);
         Map<String, String> c2 = kv("المسوّق", String.valueOf(d.get("brokerName")));
         c2.put("phone", d.get("brokerPhone") == null ? "" : String.valueOf(d.get("brokerPhone")));
-        String bd = d.get("brokerPhone") == null ? "" : String.valueOf(d.get("brokerPhone")).replaceAll("[^0-9]", "");
-        c2.put("wa", bd);
+        String bd = d.get("brokerPhone") == null ? null : Phones.wa(String.valueOf(d.get("brokerPhone")));
+        c2.put("wa", bd == null ? "" : bd);
         contacts.add(c2);
         side.put("contacts", contacts);
         side.put("all", new ArrayList<Map<String, String>>());
@@ -548,7 +631,7 @@ public class VaultMatchService {
         if (rp != null) phone = rp.toString();
         Map<String, String> c = kv(estate ? "المعلن" : "صاحب الطلب", name);
         c.put("phone", phone == null ? "" : phone);
-        c.put("wa", phone == null ? "" : phone.replaceAll("[^0-9]", ""));
+        c.put("wa", phone == null || Phones.wa(phone) == null ? "" : Phones.wa(phone));
         contacts.add(c);
         side.put("contacts", contacts);
 
@@ -601,6 +684,7 @@ public class VaultMatchService {
             if (crows.isEmpty()) return null;
             Map<String, Object> cr = lower(crows.get(0));
             cpSpec = specFrom(cr, cities, districts, groups);
+            if ("estate_request".equals(type)) mergeDistricts(cpSpec, cr, requestDistricts(districts));
             right = sideFromRow(type, cpId, cr, cpSpec, cities, districts, categoryNames, userNames, userPhones);
         }
 
@@ -641,6 +725,245 @@ public class VaultMatchService {
         s.usage = usage(r.get("usage_type"));
         s.categoryGroup = s.categoryId == null ? null : groups.get(s.categoryId);
         return s;
+    }
+
+    // ------------------------------------------------------------------ suitable estates for an app request
+
+    /** Published estates that fit one estate_requests row, best first. Used by the requests details view. */
+    public List<Map<String, Object>> suitableFor(Map<String, Object> requestRow, int limit) {
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Map<Long, String> groups = categoryGroups(categoryNames);
+        Map<String, String> userNames = nameMap("select id as k, name as v from users");
+        Map<String, String> userPhones = nameMap("select id as k, phone as v from users");
+        Config cfg = loadConfig();
+        Spec req = specFrom(lower(requestRow), cities, districts, groups);
+        mergeDistricts(req, lower(requestRow), requestDistricts(districts));
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+            Map<String, Object> r = lower(raw);
+            Spec es = specFrom(r, cities, districts, groups);
+            Result res = VaultMatcher.score(es, req, cfg);
+            if (res == null) continue;
+            Map<String, Object> o = new LinkedHashMap<>();
+            Long id = lng(r.get("id"));
+            o.put("id", id);
+            o.put("score", res.score);
+            o.put("grade", res.grade);
+            o.put("gradeLabel", "exact".equals(res.grade) ? "مطابق" : "شبيه");
+            o.put("reasons", String.join("، ", res.reasons));
+            Object cityRaw = pick(r, C_CITY) == null ? null : cityRaw(pick(r, C_CITY), cities);
+            o.put("summary", summarize(es, categoryNames, cities, cityRaw));
+            Object adv = r.get("advertisername");
+            if (adv == null) adv = r.get("advertiser_name");
+            String uid = es.userId == null ? null : String.valueOf(es.userId);
+            o.put("contactName", adv != null ? adv.toString() : (uid == null ? null : userNames.get(uid)));
+            String phone = uid == null ? null : userPhones.get(uid);
+            o.put("contactPhone", phone);
+            o.put("contactWa", Phones.wa(phone));
+            o.put("contactTel", Phones.tel(phone));
+            out.add(o);
+        }
+        out.sort((a, b) -> Integer.compare((Integer) b.get("score"), (Integer) a.get("score")));
+        return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
+    }
+
+    // ------------------------------------------------------------------ app requests that match a published estate
+
+    private static String rangeText(Double a, Double b, String unit) {
+        DecimalFormat f = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.US));
+        boolean ha = a != null && a > 0, hb = b != null && b > 0;
+        if (!ha && !hb) return null;
+        if (ha && hb && !a.equals(b)) return f.format(a) + " – " + f.format(b) + unit;
+        return f.format(ha ? a : b) + unit;
+    }
+
+    /** For each estate id: {exact, similar} count of app requests that match it. */
+    public Map<Long, int[]> requestCountsForEstates(java.util.Collection<Long> estateIds) {
+        Map<Long, int[]> out = new HashMap<>();
+        if (estateIds != null && estateIds.isEmpty()) return out;
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Map<Long, String> groups = categoryGroups(categoryNames);
+        Config cfg = loadConfig();
+        Map<String, java.util.Set<String>> reqDistricts = requestDistricts(districts);
+        List<Spec> requests = new ArrayList<>();
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estate_requests")) {
+            Map<String, Object> r = lower(raw);
+            Spec q = specFrom(r, cities, districts, groups);
+            mergeDistricts(q, r, reqDistricts);
+            requests.add(q);
+        }
+        StringBuilder ph = new StringBuilder();
+        List<Object> args = new ArrayList<>();
+        if (estateIds != null) for (Long id : estateIds) { ph.append(ph.length() == 0 ? "?" : ",?"); args.add(id); }
+        String sql = estateIds == null ? "select * from estates" : "select * from estates where id in (" + ph + ")";
+        for (Map<String, Object> raw : jdbc.queryForList(sql, args.toArray())) {
+            Map<String, Object> r = lower(raw);
+            Long id = lng(r.get("id"));
+            if (id == null) continue;
+            Spec es = specFrom(r, cities, districts, groups);
+            int exact = 0, similar = 0;
+            for (Spec q : requests) {
+                Result res = VaultMatcher.score(es, q, cfg);
+                if (res == null) continue;
+                if ("exact".equals(res.grade)) exact++; else similar++;
+            }
+            out.put(id, new int[] {exact, similar});
+        }
+        return out;
+    }
+
+    private volatile Map<Long, int[]> allCountsCache;
+    private volatile long allCountsAt;
+
+    /**
+     * Ids of estates by request-match status: any (exact or similar), exact (at least one exact),
+     * similar (similar only), none. Counts for all estates are cached for one minute.
+     */
+    public java.util.Set<Long> estateIdsByMatch(String mode) {
+        Map<Long, int[]> all = allCountsCache;
+        if (all == null || System.currentTimeMillis() - allCountsAt > 60_000) {
+            all = requestCountsForEstates(null);
+            allCountsCache = all;
+            allCountsAt = System.currentTimeMillis();
+        }
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        for (Map.Entry<Long, int[]> e : all.entrySet()) {
+            int ex = e.getValue()[0], si = e.getValue()[1];
+            boolean ok;
+            switch (mode == null ? "" : mode) {
+                case "any": ok = ex + si > 0; break;
+                case "exact": ok = ex > 0; break;
+                case "similar": ok = ex == 0 && si > 0; break;
+                case "none": ok = ex + si == 0; break;
+                default: return null;
+            }
+            if (ok) out.add(e.getKey());
+        }
+        return out;
+    }
+
+    /** The app requests that match one estate, best first, with requester contact details. */
+    public List<Map<String, Object>> requestsForEstate(long estateId, int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<Map<String, Object>> rows = jdbc.queryForList("select * from estates where id = ?", estateId);
+        if (rows.isEmpty()) return out;
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Map<Long, String> groups = categoryGroups(categoryNames);
+        Map<String, String> userNames = nameMap("select id as k, name as v from users");
+        Map<String, String> userPhones = nameMap("select id as k, phone as v from users");
+        Config cfg = loadConfig();
+        Map<String, java.util.Set<String>> reqDistricts = requestDistricts(districts);
+        Map<String, Object> er = lower(rows.get(0));
+        Spec es = specFrom(er, cities, districts, groups);
+        Object title = er.get("short_description");
+        String waText = "مرحبًا، لدينا عقار قد يناسب طلبك في تطبيق أبعاد"
+                + (title == null ? "" : ": " + title.toString().trim()) + " (رقم " + estateId + ").";
+
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estate_requests")) {
+            Map<String, Object> r = lower(raw);
+            Spec q = specFrom(r, cities, districts, groups);
+            mergeDistricts(q, r, reqDistricts);
+            Result res = VaultMatcher.score(es, q, cfg);
+            if (res == null) continue;
+            Map<String, Object> o = new LinkedHashMap<>();
+            o.put("id", lng(r.get("id")));
+            o.put("score", res.score);
+            o.put("grade", res.grade);
+            o.put("gradeLabel", "exact".equals(res.grade) ? "مطابق" : "شبيه");
+            o.put("reasons", String.join("، ", res.reasons));
+            o.put("purpose", q.purpose == null ? null : ("sale".equals(q.purpose) ? "بيع" : "إيجار"));
+            o.put("category", q.categoryId == null ? null : categoryNames.get(q.categoryId));
+            Object cityRaw = pick(r, C_CITY) == null ? null : cityRaw(pick(r, C_CITY), cities);
+            o.put("city", cityRaw == null ? q.city : cityRaw.toString());
+            o.put("districts", q.districts.isEmpty() ? null : String.join("، ", q.districts));
+            o.put("price", rangeText(q.priceMin, q.priceMax, " ر.س"));
+            o.put("area", rangeText(q.areaMin, q.areaMax, " م²"));
+            o.put("usage", q.usage);
+            Object notes = r.get("notes");
+            o.put("notes", notes == null || notes.toString().isBlank() ? null : notes.toString());
+            Object created = r.get("created_at");
+            o.put("created", created == null ? null : created.toString().substring(0, Math.min(10, created.toString().length())));
+            String uid = q.userId == null ? null : String.valueOf(q.userId);
+            Object cp = r.get("contact_phone");
+            String phone = cp != null && !cp.toString().isBlank() ? cp.toString() : (uid == null ? null : userPhones.get(uid));
+            String name = uid == null ? null : userNames.get(uid);
+            o.put("name", name);
+            o.put("phone", phone);
+            o.put("wa", Phones.waLink(phone, "مرحبًا" + (name == null ? "" : " " + name) + "، " + waText.substring("مرحبًا، ".length())));
+            o.put("tel", Phones.tel(phone));
+            out.add(o);
+        }
+        out.sort((a, b) -> Integer.compare((Integer) b.get("score"), (Integer) a.get("score")));
+        return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
+    }
+
+    // ------------------------------------------------------------------ match counts per app request
+
+    /** For each request row: how many published estates match (exact) or resemble (similar) it. Key is the row id as text. */
+    public Map<String, int[]> countFor(List<Map<String, Object>> requestRows) {
+        Map<String, int[]> out = new HashMap<>();
+        if (requestRows.isEmpty()) return out;
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Map<Long, String> groups = categoryGroups(categoryNames);
+        Config cfg = loadConfig();
+        List<Spec> estates = new ArrayList<>();
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+            estates.add(specFrom(lower(raw), cities, districts, groups));
+        }
+        Map<String, java.util.Set<String>> reqDistricts = requestDistricts(districts);
+        for (Map<String, Object> raw : requestRows) {
+            Map<String, Object> r = lower(raw);
+            Spec req = specFrom(r, cities, districts, groups);
+            mergeDistricts(req, r, reqDistricts);
+            int exact = 0, similar = 0;
+            for (Spec es : estates) {
+                Result res = VaultMatcher.score(es, req, cfg);
+                if (res == null) continue;
+                if ("exact".equals(res.grade)) exact++; else similar++;
+            }
+            out.put(String.valueOf(r.get("id")), new int[] {exact, similar});
+        }
+        return out;
+    }
+
+    /** What the matcher understood from a request row; shown when no estate matches so the cause is visible. */
+    public Map<String, Object> specInfo(Map<String, Object> requestRow) {
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Spec s = specFrom(lower(requestRow), cities, districts, categoryGroups(categoryNames));
+        mergeDistricts(s, lower(requestRow), requestDistricts(districts));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("districts", s.districts.isEmpty() ? null : String.join("، ", s.districts));
+        m.put("purpose", s.purpose == null ? null : ("sale".equals(s.purpose) ? "بيع" : "إيجار"));
+        m.put("city", s.city);
+        m.put("category", s.categoryId == null ? null : categoryNames.get(s.categoryId));
+        m.put("ok", s.purpose != null && s.city != null);
+        return m;
     }
 
     // ------------------------------------------------------------------ settings

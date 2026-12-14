@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('الطلبات')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('requests')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'الطلبات')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <th:block th:if="${tableMissing}">
+                <div class="card section-card text-center py-5"><h5>جدول estate_requests غير موجود</h5></div>
+            </th:block>
+            <th:block th:unless="${tableMissing}">
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-inbox"></i></div><div class="kpi-label">إجمالي الطلبات</div><div class="kpi-value" th:text="${kpi.total}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon success"><i class="bi bi-stars"></i></div><div class="kpi-label">جديدة اليوم</div><div class="kpi-value" th:text="${kpi.today}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon amber"><i class="bi bi-calendar-week"></i></div><div class="kpi-label">آخر 7 أيام</div><div class="kpi-value" th:text="${kpi.week}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon rent"><i class="bi bi-tag"></i></div><div class="kpi-label">طلبات شراء</div><div class="kpi-value" th:text="${kpi.sale}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon coral"><i class="bi bi-key"></i></div><div class="kpi-label">طلبات إيجار</div><div class="kpi-value" th:text="${kpi.rent}">0</div></div></div>
+            </div>
+
+            <form th:action="@{/requests}" method="get" class="card section-card mb-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4"><label class="form-label">بحث</label>
+                        <input type="text" name="q" th:value="${f['q']}" class="form-control" placeholder="اسم، جوال، وصف..."></div>
+                    <div class="col-md-2" th:if="${opt.hasPurpose}"><label class="form-label">الغرض</label>
+                        <select name="purpose" class="form-select"><option value="">الكل</option>
+                            <option th:each="o : ${opt.purposes}" th:value="${o.value}" th:text="${o.label}" th:selected="${o.value == f['purpose']}"></option></select></div>
+                    <div class="col-md-2" th:if="${opt.hasStatus}"><label class="form-label">الحالة</label>
+                        <select name="status" class="form-select"><option value="">الكل</option>
+                            <option th:each="o : ${opt.statuses}" th:value="${o.value}" th:text="${o.label}" th:selected="${o.value == f['status']}"></option></select></div>
+                    <div class="col-md-2" th:if="${opt.hasCategory}"><label class="form-label">نوع العقار</label>
+                        <select name="category" class="form-select"><option value="">الكل</option>
+                            <option th:each="o : ${opt.categories}" th:value="${o.id}" th:text="${o.label}" th:selected="${o.id.toString() == f['category']}"></option></select></div>
+                    <div class="col-md-2" th:if="${opt.hasCity}"><label class="form-label">المدينة</label>
+                        <select name="city" class="form-select"><option value="">الكل</option>
+                            <option th:each="o : ${opt.cities}" th:value="${o.value}" th:text="${o.label}" th:selected="${o.value == f['city']}"></option></select></div>
+                    <div class="col-md-3" th:if="${opt.hasPrice}"><label class="form-label">الميزانية (ريال)</label>
+                        <div class="input-group"><input type="number" name="priceFrom" th:value="${f['priceFrom']}" class="form-control" placeholder="من"><input type="number" name="priceTo" th:value="${f['priceTo']}" class="form-control" placeholder="إلى"></div></div>
+                    <div class="col-md-3" th:if="${opt.hasArea}"><label class="form-label">المساحة (م²)</label>
+                        <div class="input-group"><input type="number" name="areaFrom" th:value="${f['areaFrom']}" class="form-control" placeholder="من"><input type="number" name="areaTo" th:value="${f['areaTo']}" class="form-control" placeholder="إلى"></div></div>
+                    <div class="col-md-4" th:if="${opt.hasDate}"><label class="form-label">تاريخ الطلب</label>
+                        <div class="input-group"><input type="date" name="dateFrom" th:value="${f['dateFrom']}" class="form-control"><input type="date" name="dateTo" th:value="${f['dateTo']}" class="form-control"></div></div>
+                    <div class="col-md-2"><label class="form-label">المطابقة</label>
+                        <select name="matched" class="form-select">
+                            <option value="">الكل</option>
+                            <option value="yes" th:selected="${f['matched'] == 'yes'}">لها عقارات مطابقة</option>
+                            <option value="no" th:selected="${f['matched'] == 'no'}">بلا مطابقة</option></select></div>
+                    <div class="col-md-2"><label class="form-label">الترتيب</label>
+                        <select name="sort" class="form-select">
+                            <option value="new" th:selected="${f['sort'] != 'old'}">الأحدث</option>
+                            <option value="old" th:selected="${f['sort'] == 'old'}">الأقدم</option>
+                            <option value="matches" th:selected="${f['sort'] == 'matches'}">الأكثر مطابقة</option></select></div>
+                    <div class="col-md-2 d-flex gap-2"><button type="submit" class="btn btn-gold flex-fill">تصفية</button>
+                        <a class="btn btn-outline-secondary" th:href="@{/requests}" title="مسح">✕</a></div>
+                </div>
+            </form>
+
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead><tr><th>#</th><th>الطالب</th><th>الغرض</th><th>نوع العقار</th><th>المدينة</th><th>الميزانية</th><th>المساحة</th><th>عقارات مطابقة</th><th>الحالة</th><th>التاريخ</th><th>تواصل</th></tr></thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}" class="vx-clickrow" th:data-id="${r.id}" onclick="vxOpenReq(this.dataset.id)">
+                        <td th:text="${r.id}"></td>
+                        <td><b th:text="${r.name}"></b><br><small class="text-muted" th:text="${r.phone}" dir="ltr"></small></td>
+                        <td><span class="badge-pill" th:classappend="${r.purpose=='بيع'}?'badge-sale':(${r.purpose=='إيجار'}?'badge-rent':'badge-tour')" th:text="${r.purpose}"></span></td>
+                        <td th:text="${r.category}"></td>
+                        <td th:text="${r.city}"></td>
+                        <td th:text="${r.price}"></td>
+                        <td th:text="${r.area}"></td>
+                        <td class="text-nowrap">
+                            <span th:if="${r.mTotal == 0}" class="text-muted">لا يوجد</span>
+                            <span th:if="${r.mExact > 0}" class="badge-pill badge-active" th:text="${r.mExact} + ' مطابق'"></span>
+                            <span th:if="${r.mSimilar > 0}" class="badge-pill badge-sale" th:text="${r.mSimilar} + ' شبيه'"></span>
+                        </td>
+                        <td><span class="badge-pill badge-tour" th:text="${r.status}"></span></td>
+                        <td th:text="${r.created}"></td>
+                        <td class="text-nowrap" onclick="event.stopPropagation()">
+                            <a th:if="${r.wa != null}" class="btn btn-sm btn-success py-0" th:href="'https://wa.me/' + ${r.wa}" target="_blank" rel="noopener" title="واتساب"><i class="bi bi-whatsapp"></i></a>
+                            <a th:if="${r.tel != null}" class="btn btn-sm btn-outline-secondary py-0" th:href="${r.tel}" title="اتصال"><i class="bi bi-telephone"></i></a>
+                            <button type="button" class="btn btn-sm btn-gold py-0" th:data-id="${r.id}" onclick="vxOpenReq(this.dataset.id)">تفاصيل</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="11" class="text-center text-muted py-4">لا توجد طلبات مطابقة للتصفية</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted small">النتائج <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
+                <div class="btn-group">
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/requests(q=${f['q']},status=${f['status']},purpose=${f['purpose']},category=${f['category']},city=${f['city']},priceFrom=${f['priceFrom']},priceTo=${f['priceTo']},areaFrom=${f['areaFrom']},areaTo=${f['areaTo']},dateFrom=${f['dateFrom']},dateTo=${f['dateTo']},sort=${f['sort']},matched=${f['matched']},page=${page-1})}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/requests(q=${f['q']},status=${f['status']},purpose=${f['purpose']},category=${f['category']},city=${f['city']},priceFrom=${f['priceFrom']},priceTo=${f['priceTo']},areaFrom=${f['areaFrom']},areaTo=${f['areaTo']},dateFrom=${f['dateFrom']},dateTo=${f['dateTo']},sort=${f['sort']},matched=${f['matched']},page=${page+1})}">التالي</a>
+                </div>
+            </nav>
+            </th:block>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="vxReqModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2"><h6 class="modal-title">تفاصيل الطلب</h6>
+        <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body vx" id="vxReqBody"><div class="text-center text-muted py-5">جارٍ التحميل...</div></div>
+    </div>
+  </div>
+</div>
+<script th:inline="javascript">
+(function () {
+  var base = /*[[@{/requests/}]]*/ '/requests/';
+  window.vxOpenReq = function (id) {
+    var body = document.getElementById('vxReqBody');
+    body.innerHTML = '<div class="text-center text-muted py-5">جارٍ التحميل...</div>';
+    var el = document.getElementById('vxReqModal');
+    if (window.bootstrap && bootstrap.Modal) { bootstrap.Modal.getOrCreateInstance(el).show(); }
+    else {
+      el.style.display = 'block'; el.classList.add('show'); el.removeAttribute('aria-hidden');
+      el.onclick = function (ev) { if (ev.target === el || (ev.target.closest && ev.target.closest('[data-bs-dismiss]'))) { el.style.display = 'none'; el.classList.remove('show'); } };
+    }
+    fetch(base + id + '/detail', {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
+      .then(function (h) { body.innerHTML = h; })
+      .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر تحميل التفاصيل</div>'; });
+  };
+  window.vxCopy = function (t, btn) {
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { var o = btn.textContent; btn.textContent = 'تم النسخ'; setTimeout(function () { btn.textContent = o; }, 1200); });
+  };
+})();
+</script>
+</body>
+</html>

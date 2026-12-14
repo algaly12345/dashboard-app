@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="body">
+  <div class="er-head">
+    <div>
+      <div class="er-title">الطلبات المطابقة للعقار #<span th:text="${estateId}"></span></div>
+      <div class="er-sub">
+        <span class="er-pill ok" th:text="${exactCount} + ' مطابق'"></span>
+        <span class="er-pill warn" th:text="${similarCount} + ' شبيه'"></span>
+      </div>
+    </div>
+  </div>
+
+  <div th:if="${#lists.isEmpty(rows)}" class="er-empty">
+    <i class="bi bi-inbox"></i>
+    <div>لا توجد طلبات مطابقة لهذا العقار حاليًا</div>
+  </div>
+
+  <div class="er-list">
+    <div class="er-card" th:each="r : ${rows}">
+      <div class="er-score" th:classappend="${r.grade}">
+        <b th:text="${r.score}"></b><small th:text="${r.gradeLabel}"></small>
+      </div>
+      <div class="er-main">
+        <div class="er-line1">
+          <span class="er-id">طلب #<span th:text="${r.id}"></span></span>
+          <span class="er-chip" th:if="${r.purpose}" th:text="${r.purpose}"></span>
+          <span class="er-chip" th:if="${r.category}" th:text="${r.category}"></span>
+          <span class="er-chip" th:if="${r.city}"><i class="bi bi-geo-alt"></i> <span th:text="${r.city}"></span></span>
+          <span class="er-muted" th:if="${r.created}" th:text="${r.created}"></span>
+        </div>
+        <div class="er-line2">
+          <span th:if="${r.districts}"><i class="bi bi-signpost-2"></i> <span th:text="${r.districts}"></span></span>
+          <span th:if="${r.price}"><i class="bi bi-cash-coin"></i> <span th:text="${r.price}"></span></span>
+          <span th:if="${r.area}"><i class="bi bi-arrows-fullscreen"></i> <span th:text="${r.area}"></span></span>
+        </div>
+        <div class="er-reasons" th:if="${r.reasons}" th:text="${r.reasons}"></div>
+        <div class="er-notes" th:if="${r.notes}" th:text="${r.notes}"></div>
+      </div>
+      <div class="er-contact">
+        <div class="er-who">
+          <i class="bi bi-person-circle"></i>
+          <span th:text="${r.name} ?: 'طالب غير معروف'"></span>
+        </div>
+        <div class="er-phone" dir="ltr" th:if="${r.phone}" th:text="${r.phone}"></div>
+        <div class="er-actions" th:if="${r.phone}">
+          <a class="er-btn wa" th:if="${r.wa}" th:href="${r.wa}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a class="er-btn tel" th:if="${r.tel}" th:href="${r.tel}"><i class="bi bi-telephone"></i> اتصال</a>
+        </div>
+        <div class="er-muted" th:unless="${r.phone}">لا يوجد رقم</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

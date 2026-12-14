@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<body>
+<div th:fragment="body">
+  <div th:if="${d == null}" class="alert alert-warning mb-0">الطلب غير موجود.</div>
+  <div th:if="${d != null}" class="vx-md">
+
+    <div class="card section-card mb-3">
+      <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3">
+          <div style="width:56px;height:56px;border-radius:50%;background:var(--vx-soft);display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:700"
+               th:text="${#strings.substring(d.name, 0, 1)}">؟</div>
+          <div>
+            <div class="vx-sub">طلب رقم <span th:text="${d.id}"></span> · <span th:text="${d.created}"></span></div>
+            <h5 class="mb-0" th:text="${d.name}"></h5>
+            <div dir="ltr" class="mt-1" style="text-align:right"><b th:text="${d.phone} ?: '—'"></b></div>
+            <div class="vx-sub" th:if="${d.email != null}" th:text="${d.email}"></div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a th:if="${d.waLink != null}" class="btn btn-success" th:href="${d.waLink}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a th:if="${d.tel != null}" class="btn btn-outline-secondary" th:href="${d.tel}"><i class="bi bi-telephone"></i> اتصال</a>
+          <button th:if="${d.phone != null}" type="button" class="btn btn-outline-secondary" th:data-p="${d.phone}" onclick="vxCopy(this.dataset.p, this)">نسخ الرقم</button>
+          <a th:if="${d.userId != null}" class="btn btn-outline-secondary" th:href="@{/users/{id}(id=${d.userId})}">ملف المستخدم</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">الغرض</div><b th:text="${d.purpose}"></b></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">نوع العقار</div><b th:text="${d.category}"></b></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">المدينة</div><b th:text="${d.city}"></b></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">الحالة</div><b th:text="${d.status}"></b></div></div>
+      <div class="col-12" th:if="${d.info != null and d.info.districts != null}"><div class="vx-side"><div class="vx-sub">الأحياء المطلوبة</div><b th:text="${d.info.districts}"></b></div></div>
+      <div class="col-6 col-lg-6"><div class="vx-side"><div class="vx-sub">الميزانية</div><b th:text="${d.price}"></b></div></div>
+      <div class="col-6 col-lg-6"><div class="vx-side"><div class="vx-sub">المساحة</div><b th:text="${d.area}"></b></div></div>
+    </div>
+
+    <div class="card section-card mb-3" th:if="${d.notes != null}">
+      <div class="vx-sub mb-1">ملاحظات الطالب</div>
+      <div style="white-space:pre-line" th:text="${d.notes}"></div>
+    </div>
+
+    <div class="card section-card mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">عقارات مناسبة لهذا الطلب</h6>
+        <span class="vx-sub" th:text="${#lists.size(d.suitable)} + ' نتيجة (حسب إعدادات المطابقة)'"></span>
+      </div>
+      <div class="d-flex gap-2 mb-2" th:unless="${#lists.isEmpty(d.suitable)}">
+        <span class="badge-pill badge-active" th:text="${d.mExact} + ' مطابق'"></span>
+        <span class="badge-pill badge-sale" th:text="${d.mSimilar} + ' شبيه'"></span>
+      </div>
+      <div th:if="${#lists.isEmpty(d.suitable)}">
+        <p class="text-muted mb-2">لا توجد عقارات منشورة تطابق هذا الطلب حاليًا. الغرض والمدينة شرطان أساسيان.</p>
+        <div class="alert alert-warning py-2 px-3 small mb-0" th:if="${!d.info.ok}">
+          لم يستطع المطابق فهم الطلب:
+          <span th:if="${d.info.purpose == null}">الغرض (بيع/إيجار) غير محدد.</span>
+          <span th:if="${d.info.city == null}">المدينة غير محددة.</span>
+          تأكد من الأعمدة في <a th:href="@{/vault/matches/diagnostics}">صفحة التشخيص</a>.
+        </div>
+        <div class="small text-muted" th:if="${d.info.ok}">المفهوم من الطلب: <b th:text="${d.info.purpose}"></b> · <b th:text="${d.info.city}"></b><span th:if="${d.info.category != null}"> · <b th:text="${d.info.category}"></b></span><span th:if="${d.info.districts != null}"> · الأحياء: <b th:text="${d.info.districts}"></b></span></div>
+      </div>
+      <div th:each="s : ${d.suitable}" class="vx-side mb-2" style="height:auto">
+        <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+          <div class="d-flex gap-3 align-items-center">
+            <span class="vx-score" th:classappend="${s.grade}" th:text="${s.score}"></span>
+            <div>
+              <div><b>عقار #<span th:text="${s.id}"></span></b> <span class="badge-pill" th:classappend="${s.grade=='exact'}?'badge-active':'badge-sale'" th:text="${s.gradeLabel}"></span></div>
+              <div class="small" th:text="${s.summary}"></div>
+              <div class="small text-muted" th:text="${s.reasons}"></div>
+              <div class="small text-muted"><span th:text="${s.contactName}"></span> <span th:text="${s.contactPhone}" dir="ltr"></span></div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/estates/{id}(id=${s.id})}" target="_blank">فتح العقار</a>
+            <a th:if="${s.waLink != null}" class="btn btn-success btn-sm" th:href="${s.waLink}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> المعلن</a>
+            <a th:if="${s.contactTel != null}" class="btn btn-outline-secondary btn-sm" th:href="${s.contactTel}"><i class="bi bi-telephone"></i></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <details class="card section-card" th:if="${!#lists.isEmpty(d.all)}">
+      <summary class="small text-muted" style="cursor:pointer">كل بيانات الطلب (<span th:text="${#lists.size(d.all)}"></span> حقلًا)</summary>
+      <dl class="vx-fields mt-2" style="font-size:.82rem">
+        <th:block th:each="f : ${d.all}"><dt th:text="${f.l}" dir="ltr" style="text-align:left"></dt><dd th:text="${f.v}"></dd></th:block>
+      </dl>
+    </details>
+  </div>
+</div>
+</body>
+</html>
