@@ -97,10 +97,9 @@
                         <td><span th:text="${r.clientName} ?: '—'"></span><br><small class="text-muted" th:text="${r.clientPhone}"></small></td>
                         <td th:text="${r.brokerName}"></td>
                         <td>
-                            <a th:if="${r.mTotal > 0}" class="btn btn-sm btn-outline-success fw-bold vx-mlink" th:data-id="${r.id}"
-                               th:href="@{/vault/items/{id}(id=${r.id})} + '#matches'">
+                            <button type="button" th:if="${r.mTotal > 0}" class="btn btn-sm btn-outline-success fw-bold" th:data-id="${r.id}" onclick="vxItemMatches(this.dataset.id)">
                                 <span th:text="${r.mTotal}"></span><small th:if="${r.mExact > 0}" class="ms-1" th:text="'(' + ${r.mExact} + ' مطابق)'"></small>
-                            </a>
+                            </button>
                             <span th:if="${r.mTotal == 0}" class="text-muted">0</span>
                         </td>
                         <td><small class="text-muted" th:text="${r.created}"></small></td>
@@ -127,25 +126,20 @@
 .vx-chipb.on{background:var(--violet,#6d4aff);border-color:var(--violet,#6d4aff);color:#fff}
 .vx-chipb.on .badge{background:rgba(255,255,255,.25)!important;color:#fff!important}
 </style>
-<div id="vxListOv" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,16,40,.55);overflow:auto;padding:4vh 12px">
-  <div style="max-width:980px;margin:0 auto;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #eee">
-      <b>المطابقات</b>
-      <button type="button" id="vxListClose" class="btn btn-sm btn-outline-secondary">إغلاق ✕</button>
+<div class="modal fade" id="vxItemMatchesModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title">المطابقات</h6>
+        <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body vx" id="vxItemMatchesBody"></div>
     </div>
-    <div class="vx" id="vxItemMatchesBody" style="padding:14px 16px"></div>
   </div>
 </div>
 <div th:replace="~{fragments/vault-common :: matchModal}"></div>
-<script>
+<script th:inline="javascript">
 (function () {
-  var ov = document.getElementById('vxListOv'), body = document.getElementById('vxItemMatchesBody');
-  function show() { ov.style.display = 'block'; document.body.style.overflow = 'hidden'; }
-  function hide() { ov.style.display = 'none'; document.body.style.overflow = ''; }
-  document.getElementById('vxListClose').addEventListener('click', hide);
-  ov.addEventListener('click', function (e) { if (e.target === ov) hide(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
-
   var form = document.getElementById('vxItemsForm');
   document.querySelectorAll('[data-created]').forEach(function (b) {
     b.addEventListener('click', function () { document.getElementById('vxCreated').value = b.getAttribute('data-created'); form.submit(); });
@@ -153,23 +147,24 @@
   document.querySelectorAll('[data-cat]').forEach(function (b) {
     b.addEventListener('click', function () { document.getElementById('vxCatSel').value = b.getAttribute('data-cat'); form.submit(); });
   });
-
-  // match count link: opens the list in an overlay; without JS (or on failure) it goes to the record page
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest ? e.target.closest('a.vx-mlink') : null;
-    if (!a) return;
-    e.preventDefault();
-    body.innerHTML = '<div style="text-align:center;color:#888;padding:40px">جارٍ التحميل...</div>';
-    show();
-    fetch('/vault/items/' + a.getAttribute('data-id') + '/matches', {credentials: 'same-origin'})
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+  var base = /*[[@{/vault/items/}]]*/ '/vault/items/';
+  window.vxItemMatches = function (id) {
+    var body = document.getElementById('vxItemMatchesBody');
+    body.innerHTML = '<div class="text-center text-muted py-5">جارٍ التحميل...</div>';
+    var el = document.getElementById('vxItemMatchesModal');
+    if (window.bootstrap && bootstrap.Modal) { bootstrap.Modal.getOrCreateInstance(el).show(); }
+    else { el.style.display = 'block'; el.classList.add('show'); el.removeAttribute('aria-hidden'); }
+    fetch(base + id + '/matches', {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
       .then(function (h) { body.innerHTML = h; })
-      .catch(function () { window.location.href = a.getAttribute('href'); });
-  });
-
+      .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر التحميل</div>'; });
+  };
   window.vxOpenFromList = function (id) {
-    hide();
-    if (typeof window.vxOpenMatch === 'function') window.vxOpenMatch(id);
+    var el = document.getElementById('vxItemMatchesModal');
+    if (window.bootstrap && bootstrap.Modal) {
+      el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); window.vxOpenMatch(id); });
+      bootstrap.Modal.getOrCreateInstance(el).hide();
+    } else { el.style.display = 'none'; el.classList.remove('show'); window.vxOpenMatch(id); }
   };
 })();
 </script>

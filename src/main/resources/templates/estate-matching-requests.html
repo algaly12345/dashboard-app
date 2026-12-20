@@ -2,6 +2,16 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
 <div th:fragment="body">
+  <div class="er-estate" th:if="${estate != null and !estate.isEmpty()}">
+    <div class="er-estate-title" th:text="${estate.title} ?: ('عقار #' + ${estateId})"></div>
+    <div class="er-line2">
+      <span class="er-chip" th:if="${estate.purpose}" th:text="${estate.purpose}"></span>
+      <span class="er-chip" th:if="${estate.category}" th:text="${estate.category}"></span>
+      <span th:if="${estate.city}"><i class="bi bi-geo-alt"></i> <span th:text="${estate.city}"></span><span th:if="${estate.districts}" th:text="' - ' + ${estate.districts}"></span></span>
+      <span th:if="${estate.price}"><i class="bi bi-cash-coin"></i> <span th:text="${estate.price} + ' ر.س'"></span></span>
+      <span th:if="${estate.space}"><i class="bi bi-arrows-fullscreen"></i> <span th:text="${estate.space} + ' م²'"></span></span>
+    </div>
+  </div>
   <div class="er-head">
     <div>
       <div class="er-title">الطلبات المطابقة للعقار #<span th:text="${estateId}"></span></div>

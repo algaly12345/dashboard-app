@@ -76,6 +76,14 @@ public String list(@RequestParam(required = false) String q,
     }
     boolean inMemory = locationFilter || matchIds != null;
 
+    // Advertiser search: a selected advertiser, or a search term that matches advertiser data,
+    // shows all of that advertiser's estates on a single page (no paging).
+    java.util.Set<Long> qUserIds = java.util.Collections.emptySet();
+    if (userIdLong == null && q != null && q.trim().length() >= 3) {
+        qUserIds = advertiserIdsMatching(q.trim());
+    }
+    boolean advertiserMode = !expiredOnly && (userIdLong != null || !qUserIds.isEmpty());
+
     Page<Estate> result;
     if (expiredOnly) {
         if (inMemory) {
@@ -88,6 +96,33 @@ public String list(@RequestParam(required = false) String q,
             long total = estateRepository.countExpiredLicenses(zoneIdLong);
             result = new org.springframework.data.domain.PageImpl<>(expired, PageRequest.of(page, 12), total);
         }
+    } else if (advertiserMode) {
+        java.util.Map<Long, Estate> merged = new java.util.LinkedHashMap<>();
+        if (userIdLong != null) {
+            for (Estate e : estateRepository.search(
+                    blankToNull(q), statusEnum, null, blankToNull(category), blankToNull(adType),
+                    blankToNull(estateType), virtualTourBool, minPriceVal, maxPriceVal, zoneIdLong, userIdLong,
+                    org.springframework.data.domain.Pageable.unpaged()).getContent()) {
+                merged.put(e.getId(), e);
+            }
+        } else {
+            for (Estate e : estateRepository.search(
+                    blankToNull(q), statusEnum, null, blankToNull(category), blankToNull(adType),
+                    blankToNull(estateType), virtualTourBool, minPriceVal, maxPriceVal, zoneIdLong, null,
+                    org.springframework.data.domain.Pageable.unpaged()).getContent()) {
+                merged.put(e.getId(), e);
+            }
+            for (Long uid : qUserIds) {
+                for (Estate e : estateRepository.search(
+                        null, statusEnum, null, blankToNull(category), blankToNull(adType),
+                        blankToNull(estateType), virtualTourBool, minPriceVal, maxPriceVal, zoneIdLong, uid,
+                        org.springframework.data.domain.Pageable.unpaged()).getContent()) {
+                    merged.put(e.getId(), e);
+                }
+            }
+        }
+        List<Estate> all = applyLocationFilters(new ArrayList<>(merged.values()), regionId, city, district, matchIds);
+        result = new org.springframework.data.domain.PageImpl<>(all, PageRequest.of(0, Math.max(1, all.size())), all.size());
     } else if (inMemory) {
         List<Estate> all = estateRepository.search(
                 blankToNull(q), statusEnum, null, blankToNull(category), blankToNull(adType),
@@ -533,6 +568,23 @@ public String uploadImage(@PathVariable Long id, @RequestParam("files") Multipar
         estateRepository.save(estate);
         redirectAttributes.addFlashAttribute("discountCancelled", true);
         return "redirect:/estates/" + id + "/edit";
+    }
+
+    /** Advertisers (who have estates) whose name, phone, email, unified number, FAL licence or advertiser no. matches the term. */
+    private java.util.Set<Long> advertiserIdsMatching(String term) {
+        String t = term.toLowerCase();
+        java.util.Set<Long> out = new java.util.LinkedHashSet<>();
+        for (AppUser u : appUserRepository.findAllById(estateRepository.findDistinctUserIds())) {
+            boolean hit = (u.getName() != null && u.getName().toLowerCase().contains(t))
+                    || (u.getPhone() != null && u.getPhone().contains(term))
+                    || (u.getEmail() != null && u.getEmail().toLowerCase().contains(t))
+                    || (u.getUnifiedNumber() != null && u.getUnifiedNumber().contains(term))
+                    || (u.getFalLicenseNumber() != null && u.getFalLicenseNumber().contains(term))
+                    || (u.getAdvertiserNo() != null && String.valueOf(u.getAdvertiserNo()).equals(term));
+            if (hit) out.add(u.getId());
+            if (out.size() >= 20) break;
+        }
+        return out;
     }
 
     /** Same location logic as the property report: region -> its cities, city (trimmed), district (without the "حي" prefix). */

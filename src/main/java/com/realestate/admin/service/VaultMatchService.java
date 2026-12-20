@@ -853,6 +853,24 @@ public class VaultMatchService {
         return out;
     }
 
+    /** Short description of one estate, shown at the top of the matching-requests window. */
+    public Map<String, Object> estateSummary(long estateId) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList("select * from estates where id = ?", estateId);
+            if (rows.isEmpty()) return o;
+            Map<String, Object> r = lower(rows.get(0));
+            o.put("title", r.get("short_description"));
+            o.put("category", r.get("category_name"));
+            o.put("purpose", r.get("advertisement_type"));
+            o.put("city", r.get("city"));
+            o.put("districts", r.get("districts"));
+            o.put("price", r.get("price"));
+            o.put("space", r.get("space"));
+        } catch (RuntimeException ignored) { }
+        return o;
+    }
+
     /** The app requests that match one estate, best first, with requester contact details. */
     public List<Map<String, Object>> requestsForEstate(long estateId, int limit) {
         List<Map<String, Object>> out = new ArrayList<>();

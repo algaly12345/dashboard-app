@@ -30,6 +30,7 @@ public class EstateRequestsController {
         }
         model.addAttribute("rows", rows);
         model.addAttribute("estateId", id);
+        model.addAttribute("estate", matches.estateSummary(id));
         long exact = rows.stream().filter(r -> "exact".equals(r.get("grade"))).count();
         model.addAttribute("exactCount", exact);
         model.addAttribute("similarCount", rows.size() - exact);
