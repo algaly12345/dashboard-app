@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ar" dir="rtl">
+<body>
+<div th:fragment="body">
+  <div th:if="${d == null}" class="alert alert-warning mb-0">السجل غير موجود.</div>
+  <div th:if="${d != null}" class="vx-md">
+
+    <div class="card section-card mb-3">
+      <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div>
+          <div class="vx-sub">
+            <span th:text="${d.typeLabel}"></span> رقم <span th:text="${d.id}"></span>
+            <span th:if="${d.created != null}"> · <span th:text="${d.created}"></span></span>
+            <span th:if="${d.ownerRole != null}"> · <span th:text="${d.ownerRole}"></span></span>
+          </div>
+          <h5 class="mb-0" th:text="${d.name}"></h5>
+          <div dir="ltr" class="mt-1" style="text-align:right"><b th:text="${d.phone} ?: 'لا يوجد رقم'"></b></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a th:if="${d.waLink != null}" class="btn btn-success" th:href="${d.waLink}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a th:if="${d.tel != null}" class="btn btn-outline-secondary" th:href="${d.tel}"><i class="bi bi-telephone"></i> اتصال</a>
+          <button th:if="${d.phone != null}" type="button" class="btn btn-outline-secondary" th:data-p="${d.phone}" onclick="waCopy(this.dataset.p, this)">نسخ الرقم</button>
+          <a th:if="${d.sourceUrl != null}" class="btn btn-outline-secondary" th:href="${d.sourceUrl}" target="_blank" rel="noopener">المحادثة الأصلية</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert alert-warning py-2 px-3 small" th:if="${!d.complete}">
+      بيانات ناقصة<span th:if="${d.missing != null}">: <b th:text="${d.missing}"></b></span>.
+      لن يدخل هذا السجل في المطابقة الذكية حتى تكتمل بياناته في المصدر.
+    </div>
+    <div class="alert alert-secondary py-2 px-3 small" th:if="${d.deleted}">هذا السجل مغلق أو محذوف في المصدر.</div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">الغرض</div><b th:text="${d.dealLabel}"></b></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">نوع العقار</div><b th:text="${d.propertyType}"></b><span th:if="${d.usage != null}" class="vx-sub"> · <span th:text="${d.usage}"></span></span></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">المدينة</div><b th:text="${d.city}"></b></div></div>
+      <div class="col-6 col-lg-3"><div class="vx-side"><div class="vx-sub">الحي</div><b th:text="${d.district} ?: '—'"></b><div class="vx-sub" th:if="${d.extraDistricts != null}" th:text="'+ ' + ${d.extraDistricts}"></div></div></div>
+      <div class="col-6 col-lg-4"><div class="vx-side"><div class="vx-sub">السعر</div><b th:text="${d.price}"></b></div></div>
+      <div class="col-6 col-lg-4"><div class="vx-side"><div class="vx-sub">المساحة</div><b th:text="${d.area}"></b></div></div>
+      <div class="col-12 col-lg-4"><div class="vx-side"><div class="vx-sub">أولوية</div>
+        <span th:if="${d.urgent}" class="badge-pill badge-disactive">عاجل</span>
+        <span th:if="${d.wantsViewing}" class="badge-pill badge-active">يريد معاينة</span>
+        <span class="vx-sub" th:if="${d.importance != null}" th:text="'الأهمية: ' + ${d.importance}"></span>
+      </div></div>
+    </div>
+
+    <div class="card section-card mb-3" th:if="${d.notes != null}">
+      <div class="vx-sub mb-1">ملاحظات الرسالة</div>
+      <div style="white-space:pre-line" th:text="${d.notes}"></div>
+    </div>
+
+    <div class="card section-card mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">المطابقات</h6>
+        <span class="d-flex gap-2">
+          <span class="badge-pill badge-active" th:text="${exactCount} + ' مطابق'"></span>
+          <span class="badge-pill badge-sale" th:text="${similarCount} + ' شبيه'"></span>
+        </span>
+      </div>
+      <p class="text-muted mb-0" th:if="${#lists.isEmpty(found)}">
+        <span th:if="${!d.complete}">لا تُحسب المطابقة لأن البيانات ناقصة.</span>
+        <span th:if="${d.complete}">لا توجد مطابقات حاليًا. الغرض والمدينة شرطان أساسيان.</span>
+      </p>
+      <div th:each="m : ${found}" class="vx-side mb-2" style="height:auto">
+        <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+          <div class="d-flex gap-3 align-items-center">
+            <span class="vx-score" th:classappend="${m.grade}" th:text="${m.score}"></span>
+            <div>
+              <div><span class="badge-pill badge-tour" th:text="${m.typeLabel}"></span> <b>#<span th:text="${m.id}"></span></b>
+                <span class="badge-pill" th:classappend="${m.grade=='exact'}?'badge-active':'badge-sale'" th:text="${m.gradeLabel}"></span></div>
+              <div class="small" th:text="${m.summary}"></div>
+              <div class="small text-muted" th:text="${m.reasons}"></div>
+              <div class="small text-muted"><span th:text="${m.contactName}"></span> <span th:text="${m.contactPhone}" dir="ltr"></span></div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <a th:if="${m.url != null}" class="btn btn-outline-secondary btn-sm" th:href="${m.url}" target="_blank">فتح</a>
+            <a th:if="${m.contactWa != null}" class="btn btn-success btn-sm" th:href="${m.contactWa}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
+            <a th:if="${m.contactTel != null}" class="btn btn-outline-secondary btn-sm" th:href="${m.contactTel}"><i class="bi bi-telephone"></i></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card section-card mb-3">
+      <h6 class="mb-3">متابعة المشرف</h6>
+      <form th:action="@{/wa/{id}/admin(id=${d.id})}" method="post">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3"><label class="form-label">الحالة</label>
+            <select name="status" class="form-select">
+              <option th:each="e : ${d.statuses}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key == d.adminStatus}"></option>
+            </select></div>
+          <div class="col-md-3"><label class="form-label">موعد المتابعة</label>
+            <input type="date" name="followUp" class="form-control" th:value="${d.followUp}"></div>
+          <div class="col-md-6"><label class="form-label">ملاحظة داخلية</label>
+            <input type="text" name="note" class="form-control" maxlength="1000" th:value="${d.adminNote}" placeholder="ماذا تم مع هذا الشخص؟"></div>
+        </div>
+        <div class="mt-3 d-flex gap-2">
+          <button type="submit" class="btn btn-gold">حفظ</button>
+        </div>
+      </form>
+    </div>
+
+    <details class="card section-card mb-0">
+      <summary style="cursor:pointer">كل الحقول كما وصلت من المصدر</summary>
+      <table class="data-table mt-2">
+        <tbody><tr th:each="kv : ${d.all}"><td style="width:30%" class="text-muted" th:text="${kv.k}"></td><td th:text="${kv.v}" style="white-space:pre-line"></td></tr></tbody>
+      </table>
+    </details>
+  </div>
+</div>
+</body>
+</html>

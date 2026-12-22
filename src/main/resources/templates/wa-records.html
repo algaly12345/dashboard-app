@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('سجلات الواتساب')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('wa')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'سجلات الواتساب')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="vx-title">سجلات الواتساب</h1>
+                    <div class="vx-sub">آخر مزامنة: <span th:text="${lastSync}"></span></div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <form th:action="@{/wa/sync}" method="post" th:if="${apiConfigured}" class="d-inline">
+                        <button type="submit" class="btn btn-gold"><i class="bi bi-arrow-repeat"></i> مزامنة الآن</button>
+                    </form>
+                    <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('waImport').classList.toggle('d-none')"><i class="bi bi-upload"></i> استيراد JSON</button>
+                </div>
+            </div>
+
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
+            <div th:unless="${apiConfigured}" class="alert alert-warning py-2 px-3 small">
+                المزامنة التلقائية غير مفعّلة: لم يُضبط <code>WA_API_URL</code> بعد. يمكنك الاستيراد اليدوي من الزر أعلاه إلى حين ضبطه.
+            </div>
+
+            <form th:action="@{/wa/import}" method="post" enctype="multipart/form-data" id="waImport" class="card section-card mb-3 d-none">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4"><label class="form-label">ملف JSON</label><input type="file" name="file" accept=".json,application/json" class="form-control"></div>
+                    <div class="col-md-6"><label class="form-label">أو الصق المحتوى هنا</label><textarea name="payload" rows="2" class="form-control" placeholder='{"rows":[...]} أو [...]'></textarea></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-gold w-100">استيراد</button></div>
+                </div>
+                <div class="vx-sub mt-2">السجلات الموجودة تُحدَّث، وحالة المتابعة والملاحظات التي كتبتها لا تُمسّ.</div>
+            </form>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-whatsapp"></i></div><div class="kpi-label">الإجمالي</div><div class="kpi-value" th:text="${kpi.total}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon success"><i class="bi bi-search"></i></div><div class="kpi-label">طلبات</div><div class="kpi-value" th:text="${kpi.requests}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon rent"><i class="bi bi-house"></i></div><div class="kpi-label">عروض</div><div class="kpi-value" th:text="${kpi.offers}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon amber"><i class="bi bi-exclamation-triangle"></i></div><div class="kpi-label">بيانات ناقصة</div><div class="kpi-value" th:text="${kpi.incomplete}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon coral"><i class="bi bi-lightning"></i></div><div class="kpi-label">عاجلة مفتوحة</div><div class="kpi-value" th:text="${kpi.urgent}">0</div></div></div>
+                <div class="col-6 col-xl"><div class="card kpi-card"><div class="kpi-icon ink"><i class="bi bi-alarm"></i></div><div class="kpi-label">متابعة مستحقة</div><div class="kpi-value" th:text="${kpi.due}">0</div></div></div>
+            </div>
+
+            <form th:action="@{/wa}" method="get" class="card section-card mb-3" id="waForm">
+                <input type="hidden" name="created" id="waCreated" th:value="${f['created']}">
+                <div class="mb-2">
+                    <div class="small text-muted mb-1">تاريخ الرسالة</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == null or f['created'] == ''} ? 'on'" data-created="">الكل</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'today'} ? 'on'" data-created="today">اليوم</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'yesterday'} ? 'on'" data-created="yesterday">أمس</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'week'} ? 'on'" data-created="week">هذا الأسبوع</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'month'} ? 'on'" data-created="month">هذا الشهر</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == '30'} ? 'on'" data-created="30">آخر 30 يومًا</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == '90'} ? 'on'" data-created="90">آخر 3 أشهر</button>
+                    </div>
+                </div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label">بحث</label>
+                        <input type="text" name="q" th:value="${f['q']}" class="form-control" placeholder="اسم، جوال، حي، ملاحظة..."></div>
+                    <div class="col-md-2"><label class="form-label">النوع</label>
+                        <select name="type" class="form-select"><option value="">عرض وطلب</option>
+                            <option value="request" th:selected="${f['type'] == 'request'}">طلب</option>
+                            <option value="offer" th:selected="${f['type'] == 'offer'}">عرض</option></select></div>
+                    <div class="col-md-2"><label class="form-label">الغرض</label>
+                        <select name="deal" class="form-select"><option value="">بيع وإيجار</option>
+                            <option value="sale" th:selected="${f['deal'] == 'sale'}">بيع</option>
+                            <option value="rent" th:selected="${f['deal'] == 'rent'}">إيجار</option></select></div>
+                    <div class="col-md-2"><label class="form-label">نوع العقار</label>
+                        <select name="propertyType" class="form-select"><option value="">الكل</option>
+                            <option th:each="t : ${opt.propertyTypes}" th:value="${t.value}" th:text="${t.label}" th:selected="${t.value == f['propertyType']}"></option></select></div>
+                    <div class="col-md-3"><label class="form-label">المدينة</label>
+                        <select name="city" class="form-select"><option value="">الكل</option>
+                            <option th:each="c : ${opt.cities}" th:value="${c}" th:text="${c}" th:selected="${c == f['city']}"></option></select></div>
+                    <div class="col-md-2"><label class="form-label">المتابعة</label>
+                        <select name="adminStatus" class="form-select"><option value="">الكل</option>
+                            <option th:each="e : ${opt.adminStatuses}" th:value="${e.key}" th:text="${e.value}" th:selected="${e.key == f['adminStatus']}"></option></select></div>
+                    <div class="col-md-2"><label class="form-label">المطابقة</label>
+                        <select name="matched" class="form-select"><option value="">الكل</option>
+                            <option value="yes" th:selected="${f['matched'] == 'yes'}">لها مطابقات</option>
+                            <option value="no" th:selected="${f['matched'] == 'no'}">بلا مطابقات</option></select></div>
+                    <div class="col-md-2"><label class="form-label">اكتمال البيانات</label>
+                        <select name="complete" class="form-select"><option value="">الكل</option>
+                            <option value="yes" th:selected="${f['complete'] == 'yes'}">مكتملة</option>
+                            <option value="no" th:selected="${f['complete'] == 'no'}">ناقصة</option></select></div>
+                    <div class="col-md-3"><label class="form-label">من / إلى</label>
+                        <div class="input-group"><input type="date" name="from" th:value="${f['from']}" class="form-control"><input type="date" name="to" th:value="${f['to']}" class="form-control"></div></div>
+                    <div class="col-md-2"><label class="form-label">الترتيب</label>
+                        <select name="sort" class="form-select">
+                            <option value="new" th:selected="${f['sort'] != 'old' and f['sort'] != 'urgent'}">الأحدث</option>
+                            <option value="old" th:selected="${f['sort'] == 'old'}">الأقدم</option>
+                            <option value="urgent" th:selected="${f['sort'] == 'urgent'}">الأهم أولًا</option></select></div>
+                    <div class="col-md-3 d-flex gap-3 align-items-center pt-3">
+                        <label class="form-check-label small"><input type="checkbox" class="form-check-input" name="urgent" value="1" th:checked="${f['urgent'] == '1'}"> عاجلة فقط</label>
+                        <label class="form-check-label small"><input type="checkbox" class="form-check-input" name="follow" value="due" th:checked="${f['follow'] == 'due'}"> متابعة مستحقة</label>
+                    </div>
+                    <div class="col-md-2 d-flex gap-2"><button type="submit" class="btn btn-gold flex-fill">تصفية</button>
+                        <a class="btn btn-outline-secondary" th:href="@{/wa}" title="مسح">✕</a></div>
+                </div>
+            </form>
+
+            <div class="card table-card">
+                <table class="data-table">
+                    <thead><tr><th>#</th><th>النوع</th><th>العقار</th><th>الموقع</th><th>السعر</th><th>المساحة</th><th>صاحب الرسالة</th><th>المطابقات</th><th>المتابعة</th><th>التاريخ</th><th>تواصل</th></tr></thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}" class="vx-clickrow" th:data-id="${r.id}" onclick="waOpen(this.dataset.id)">
+                        <td th:text="${r.id}"></td>
+                        <td>
+                            <span class="badge-pill" th:classappend="${r.type=='request'}?'badge-tour':'badge-active'" th:text="${r.typeLabel}"></span>
+                            <span class="badge-pill" th:classappend="${r.deal=='sale'}?'badge-sale':'badge-rent'" th:text="${r.dealLabel}"></span>
+                            <span th:if="${r.urgent}" class="badge-pill badge-disactive">عاجل</span>
+                        </td>
+                        <td><b th:text="${r.propertyType}"></b><br><small class="text-muted" th:text="${r.usage}"></small></td>
+                        <td><span th:text="${r.city}"></span><br><small class="text-muted" th:text="${r.district}"></small></td>
+                        <td th:text="${r.price}"></td>
+                        <td th:text="${r.area}"></td>
+                        <td><b th:text="${r.name}"></b><br><small class="text-muted" dir="ltr" th:text="${r.phone}"></small></td>
+                        <td class="text-nowrap">
+                            <span th:if="${!r.mEligible}" class="text-muted small">—</span>
+                            <span th:if="${r.mEligible and r.mTotal == 0}" class="text-muted">0</span>
+                            <span th:if="${r.mExact > 0}" class="badge-pill badge-active" th:text="${r.mExact} + ' مطابق'"></span>
+                            <span th:if="${r.mSimilar > 0}" class="badge-pill badge-sale" th:text="${r.mSimilar} + ' شبيه'"></span>
+                        </td>
+                        <td>
+                            <span class="badge-pill badge-tour" th:text="${r.adminLabel}"></span>
+                            <div th:if="${!r.complete}" class="small text-danger mt-1" th:title="${r.missing}">بيانات ناقصة</div>
+                            <div th:if="${r.followUp != null}" class="small text-muted" th:text="'متابعة: ' + ${r.followUp}"></div>
+                        </td>
+                        <td th:text="${r.created}"></td>
+                        <td class="text-nowrap" onclick="event.stopPropagation()">
+                            <a th:if="${r.wa != null}" class="btn btn-sm btn-success py-0" th:href="'https://wa.me/' + ${r.wa}" target="_blank" rel="noopener" title="واتساب"><i class="bi bi-whatsapp"></i></a>
+                            <a th:if="${r.tel != null}" class="btn btn-sm btn-outline-secondary py-0" th:href="${r.tel}" title="اتصال"><i class="bi bi-telephone"></i></a>
+                            <button type="button" class="btn btn-sm btn-gold py-0" th:data-id="${r.id}" onclick="waOpen(this.dataset.id)">تفاصيل</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="11" class="text-center text-muted py-4">لا توجد سجلات. شغّل المزامنة أو استورد ملف JSON.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted small">النتائج <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
+                <div class="btn-group">
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{/wa(q=${f['q']},type=${f['type']},deal=${f['deal']},propertyType=${f['propertyType']},city=${f['city']},adminStatus=${f['adminStatus']},complete=${f['complete']},created=${f['created']},from=${f['from']},to=${f['to']},sort=${f['sort']},urgent=${f['urgent']},follow=${f['follow']},matched=${f['matched']},page=${page-1})}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{/wa(q=${f['q']},type=${f['type']},deal=${f['deal']},propertyType=${f['propertyType']},city=${f['city']},adminStatus=${f['adminStatus']},complete=${f['complete']},created=${f['created']},from=${f['from']},to=${f['to']},sort=${f['sort']},urgent=${f['urgent']},follow=${f['follow']},matched=${f['matched']},page=${page+1})}">التالي</a>
+                </div>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<style>
+.vx-chipb{border:1px solid #d9d4ea;background:#fff;color:#4b4568;border-radius:999px;padding:3px 12px;font-size:.82rem}
+.vx-chipb.on{background:var(--violet,#6d4aff);border-color:var(--violet,#6d4aff);color:#fff}
+</style>
+<div id="waOv" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,16,40,.55);overflow:auto;padding:3vh 12px">
+  <div style="max-width:1000px;margin:0 auto;background:var(--bs-body-bg,#fff);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #eee">
+      <b>تفاصيل السجل</b>
+      <button type="button" id="waClose" class="btn btn-sm btn-outline-secondary">إغلاق ✕</button>
+    </div>
+    <div class="vx" id="waBody" style="padding:14px 16px"></div>
+  </div>
+</div>
+<script th:inline="javascript">
+(function () {
+  var base = /*[[@{/wa/}]]*/ '/wa/';
+  var openId = /*[[${openId}]]*/ null;
+  var ov = document.getElementById('waOv'), body = document.getElementById('waBody');
+  function hide() { ov.style.display = 'none'; document.body.style.overflow = ''; }
+  document.getElementById('waClose').addEventListener('click', hide);
+  ov.addEventListener('click', function (e) { if (e.target === ov) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  window.waOpen = function (id) {
+    body.innerHTML = '<div style="text-align:center;color:#888;padding:40px">جارٍ التحميل...</div>';
+    ov.style.display = 'block'; document.body.style.overflow = 'hidden';
+    fetch(base + id + '/detail', {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
+      .then(function (h) { body.innerHTML = h; })
+      .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر التحميل</div>'; });
+  };
+  window.waCopy = function (t, btn) {
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { var o = btn.textContent; btn.textContent = 'تم النسخ'; setTimeout(function () { btn.textContent = o; }, 1200); });
+  };
+  var form = document.getElementById('waForm');
+  document.querySelectorAll('[data-created]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById('waCreated').value = b.getAttribute('data-created'); form.submit(); });
+  });
+  if (openId) window.waOpen(openId);
+})();
+</script>
+</body>
+</html>

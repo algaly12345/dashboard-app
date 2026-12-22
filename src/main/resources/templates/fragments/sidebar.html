@@ -17,6 +17,9 @@
         <a th:if="${@accessService.can('requests.view')}" th:href="@{/requests}" class="nav-link" th:classappend="${active == 'requests'} ? 'active' : ''">
             <i class="bi bi-chat-left-text"></i><span th:text="'الطلبات'">Listings</span>
         </a>
+        <a th:if="${@accessService.can('wa.view')}" th:href="@{/wa}" class="nav-link" th:classappend="${active == 'wa'} ? 'active' : ''">
+            <i class="bi bi-whatsapp"></i><span th:text="'سجلات الواتساب'">Listings</span>
+        </a>
         <a th:if="${@accessService.can('offers.view')}" th:href="@{/offers}" class="nav-link" th:classappend="${active == 'offers'} ? 'active' : ''">
             <i class="bi bi-percent"></i><span th:text="#{nav.offers}">Services</span>
         </a>

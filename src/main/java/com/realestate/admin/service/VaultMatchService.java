@@ -120,6 +120,7 @@ public class VaultMatchService {
     private static String usage(Object o) {
         if (o == null) return null;
         String s = o.toString().toLowerCase(Locale.ROOT);
+        if (s.contains("mixed") || s.contains("مختلط")) return "mixed";
         boolean res = s.contains("resid") || s.contains("سكن") || s.contains("سكني");
         boolean com = s.contains("commer") || s.contains("تجار");
         if (res && com) return "mixed";
@@ -851,6 +852,226 @@ public class VaultMatchService {
             if (ok) out.add(e.getKey());
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ WhatsApp records as a matching source
+
+    private static String str(Object o) {
+        return o == null || o.toString().isBlank() ? null : o.toString().trim();
+    }
+
+    private static final class Src {
+        String type;                 // estate | estate_request | wa_offer | wa_request
+        long id;
+        Spec spec;
+        Map<String, Object> row;
+    }
+
+    private static final class WaCtx {
+        Map<String, String> cities, districts;
+        Map<Long, String> categoryNames, groups;
+        Map<String, String> userNames, userPhones;
+        Config cfg;
+        List<Src> estates = new ArrayList<>(), requests = new ArrayList<>(), waOffers = new ArrayList<>(), waRequests = new ArrayList<>();
+    }
+
+    /** Spec of a WhatsApp record. The city comes from city_name only: the bot's city_id is not trusted to match ours. */
+    private Spec waSpec(Map<String, Object> m, Map<String, String> cities, Map<Long, String> groups) {
+        Spec s = new Spec();
+        s.purpose = purpose(m.get("deal"));
+        s.categoryId = lng(m.get("category_id"));
+        s.categoryGroup = s.categoryId == null ? null : groups.get(s.categoryId);
+        String cn = str(m.get("city_name"));
+        s.city = cn == null ? null : textCity(cn, cities);
+        String d = str(m.get("district"));
+        if (d != null) {
+            String n = VaultMatcher.norm(d);
+            if (n != null) s.districts.add(n);
+        }
+        String ex = str(m.get("extra_districts"));
+        if (ex != null) {
+            for (String t : ex.split("[,،;|]+")) {
+                String n = VaultMatcher.norm(t);
+                if (n != null) s.districts.add(n);
+            }
+        }
+        boolean request = "request".equals(str(m.get("record_type")));
+        Double area = dbl(m.get("area")), aMin = dbl(m.get("area_min")), aMax = dbl(m.get("area_max"));
+        Double price = dbl(m.get("price")), pMin = dbl(m.get("price_min")), pMax = dbl(m.get("price_max"));
+        if ("per_m2".equals(str(m.get("price_type")))) {
+            Double basis = area != null ? area : (aMax != null ? aMax : aMin);
+            if (basis == null) {
+                price = null; pMin = null; pMax = null;
+            } else {
+                if (price != null) price = price * basis;
+                if (pMin != null) pMin = pMin * basis;
+                if (pMax != null) pMax = pMax * basis;
+            }
+        }
+        if (request) {
+            s.priceMin = pMin;
+            s.priceMax = pMax != null ? pMax : price;       // a single number in a request is the ceiling
+            s.areaMin = aMin != null ? aMin : (aMax == null ? area : null);
+            s.areaMax = aMax != null ? aMax : area;
+        } else {
+            Double p = price != null ? price : (pMax != null ? pMax : pMin);
+            s.priceMin = p; s.priceMax = p;
+            Double a = area != null ? area : (aMax != null ? aMax : aMin);
+            s.areaMin = a; s.areaMax = a;
+        }
+        s.usage = usage(m.get("usage_type"));
+        return s;
+    }
+
+    private WaCtx waContext() {
+        WaCtx c = new WaCtx();
+        c.cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        c.districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        c.categoryNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            c.categoryNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        c.groups = categoryGroups(c.categoryNames);
+        c.userNames = nameMap("select id as k, name as v from users");
+        c.userPhones = nameMap("select id as k, phone as v from users");
+        c.cfg = loadConfig();
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+            Map<String, Object> r = lower(raw);
+            Long id = lng(r.get("id"));
+            if (id == null) continue;
+            Src x = new Src(); x.type = "estate"; x.id = id; x.row = r;
+            x.spec = specFrom(r, c.cities, c.districts, c.groups);
+            c.estates.add(x);
+        }
+        Map<String, java.util.Set<String>> reqDistricts = requestDistricts(c.districts);
+        for (Map<String, Object> raw : jdbc.queryForList("select * from estate_requests")) {
+            Map<String, Object> r = lower(raw);
+            Long id = lng(r.get("id"));
+            if (id == null) continue;
+            Src x = new Src(); x.type = "estate_request"; x.id = id; x.row = r;
+            x.spec = specFrom(r, c.cities, c.districts, c.groups);
+            mergeDistricts(x.spec, r, reqDistricts);
+            c.requests.add(x);
+        }
+        try {
+            for (Map<String, Object> raw : jdbc.queryForList(
+                    "select * from wa_records where deleted = 0 and is_complete = 1 and admin_status <> 'dismissed'")) {
+                Map<String, Object> r = lower(raw);
+                Long id = lng(r.get("id"));
+                if (id == null) continue;
+                Src x = new Src(); x.id = id; x.row = r;
+                x.spec = waSpec(r, c.cities, c.groups);
+                if ("request".equals(str(r.get("record_type")))) { x.type = "wa_request"; c.waRequests.add(x); }
+                else { x.type = "wa_offer"; c.waOffers.add(x); }
+            }
+        } catch (RuntimeException ignored) {
+            // wa_records not created yet
+        }
+        return c;
+    }
+
+    /** Counterparts of one WhatsApp record: offers meet requests, requests meet offers. */
+    private List<Object[]> waPairs(WaCtx c, Src w) {
+        List<Object[]> out = new ArrayList<>();
+        if ("wa_offer".equals(w.type)) {
+            for (Src q : c.requests) addPair(out, w, q, VaultMatcher.score(w.spec, q.spec, c.cfg));
+            for (Src q : c.waRequests) if (q.id != w.id) addPair(out, w, q, VaultMatcher.score(w.spec, q.spec, c.cfg));
+        } else {
+            for (Src o : c.estates) addPair(out, o, w, VaultMatcher.score(o.spec, w.spec, c.cfg));
+            for (Src o : c.waOffers) if (o.id != w.id) addPair(out, o, w, VaultMatcher.score(o.spec, w.spec, c.cfg));
+        }
+        return out;
+    }
+
+    private static void addPair(List<Object[]> out, Src offer, Src request, Result r) {
+        if (r != null) out.add(new Object[] {offer, request, r});
+    }
+
+    private volatile Map<Long, int[]> waCountsCache;
+    private volatile long waCountsAt;
+
+    /** {exact, similar} per WhatsApp record id (complete, not dismissed, not deleted). Cached for one minute. */
+    public Map<Long, int[]> waCounts() {
+        Map<Long, int[]> cached = waCountsCache;
+        if (cached != null && System.currentTimeMillis() - waCountsAt < 60_000) return cached;
+        Map<Long, int[]> out = new HashMap<>();
+        try {
+            WaCtx c = waContext();
+            List<Src> all = new ArrayList<>(c.waOffers);
+            all.addAll(c.waRequests);
+            for (Src w : all) {
+                int ex = 0, si = 0;
+                for (Object[] p : waPairs(c, w)) {
+                    if ("exact".equals(((Result) p[2]).grade)) ex++; else si++;
+                }
+                out.put(w.id, new int[] {ex, si});
+            }
+        } catch (RuntimeException e) {
+            log.warn("wa counts failed: {}", e.getMessage());
+        }
+        waCountsCache = out;
+        waCountsAt = System.currentTimeMillis();
+        return out;
+    }
+
+    /** Matches of one WhatsApp record, best first, with contact details of the other side. */
+    public List<Map<String, Object>> waMatches(long waId, int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        WaCtx c = waContext();
+        Src w = null;
+        for (Src x : c.waOffers) if (x.id == waId) w = x;
+        for (Src x : c.waRequests) if (x.id == waId) w = x;
+        if (w == null) return out;
+        boolean iAmOffer = "wa_offer".equals(w.type);
+        for (Object[] p : waPairs(c, w)) {
+            Src other = iAmOffer ? (Src) p[1] : (Src) p[0];
+            Result res = (Result) p[2];
+            Map<String, Object> o = new LinkedHashMap<>();
+            o.put("type", other.type);
+            o.put("id", other.id);
+            o.put("score", res.score);
+            o.put("grade", res.grade);
+            o.put("gradeLabel", "exact".equals(res.grade) ? "مطابق" : "شبيه");
+            o.put("reasons", String.join("، ", res.reasons));
+            Object cityRaw = pick(other.row, C_CITY) == null ? null : cityRaw(pick(other.row, C_CITY), c.cities);
+            String name = null, phone = null, label, url = null;
+            if ("estate".equals(other.type)) {
+                label = "عقار منشور";
+                url = "/estates/" + other.id;
+                Object adv = other.row.get("advertisername");
+                if (adv == null) adv = other.row.get("advertiser_name");
+                String uid = other.spec.userId == null ? null : String.valueOf(other.spec.userId);
+                name = adv != null ? adv.toString() : (uid == null ? null : c.userNames.get(uid));
+                phone = uid == null ? null : c.userPhones.get(uid);
+            } else if ("estate_request".equals(other.type)) {
+                label = "طلب في التطبيق";
+                String uid = other.spec.userId == null ? null : String.valueOf(other.spec.userId);
+                name = uid == null ? null : c.userNames.get(uid);
+                Object cp = other.row.get("contact_phone");
+                phone = cp != null && !cp.toString().isBlank() ? cp.toString() : (uid == null ? null : c.userPhones.get(uid));
+            } else {
+                label = "سجل واتساب";
+                url = "/wa?open=" + other.id;
+                name = str(other.row.get("contact_name"));
+                phone = str(other.row.get("contact_phone"));
+                cityRaw = str(other.row.get("city_name"));
+            }
+            o.put("typeLabel", label);
+            o.put("url", url);
+            String summary = summarize(other.spec, c.categoryNames, c.cities, cityRaw);
+            if (other.type.startsWith("wa_") && str(other.row.get("property_type")) != null && other.spec.categoryId == null) {
+                summary = WaRecordService.propertyLabel(str(other.row.get("property_type"))) + (summary.isEmpty() ? "" : " · " + summary);
+            }
+            o.put("summary", summary);
+            o.put("contactName", name);
+            o.put("contactPhone", phone);
+            o.put("contactWa", Phones.waLink(phone, "مرحبًا" + (name == null ? "" : " " + name)
+                    + "، لدينا ما قد يناسب " + (iAmOffer ? "طلبك" : "عرضك") + " في أبعاد. هل ما زلت مهتمًا؟"));
+            o.put("contactTel", Phones.tel(phone));
+            out.add(o);
+        }
+        out.sort((a, b) -> Integer.compare((Integer) b.get("score"), (Integer) a.get("score")));
+        return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
     }
 
     /** Short description of one estate, shown at the top of the matching-requests window. */

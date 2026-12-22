@@ -37,6 +37,7 @@ public class AccessService {
         MODULES.put("dashboard", "لوحة التحكم");
         MODULES.put("estates", "العقارات");
         MODULES.put("requests", "الطلبات");
+        MODULES.put("wa", "سجلات الواتساب");
         MODULES.put("offers", "العروض والخدمات");
         MODULES.put("users", "المستخدمون");
         MODULES.put("reports", "التقارير");
@@ -50,7 +51,7 @@ public class AccessService {
     /** URL prefix to module. Longest prefix wins. Anything not listed stays open to every signed-in admin. */
     private static final String[][] PREFIXES = {
         {"/vault/matches", "matches"}, {"/vault", "vault"}, {"/dashboard", "dashboard"},
-        {"/estates", "estates"}, {"/requests", "requests"}, {"/offers", "offers"}, {"/users", "users"},
+        {"/estates", "estates"}, {"/requests", "requests"}, {"/wa", "wa"}, {"/offers", "offers"}, {"/users", "users"},
         {"/property-reports", "reports"}, {"/reports", "reports"}, {"/notifications", "notifications"},
         {"/settings", "settings"}, {"/access", "access"}
     };
