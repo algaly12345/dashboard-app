@@ -43,7 +43,7 @@
 
     <div class="card section-card mb-3">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="mb-0">عقارات مناسبة لهذا الطلب</h6>
+        <h6 class="mb-0">عقارات مناسبة لهذا الطلب (منشورة + ذاكرة العقار)</h6>
         <span class="vx-sub" th:text="${#lists.size(d.suitable)} + ' نتيجة (حسب إعدادات المطابقة)'"></span>
       </div>
       <div class="d-flex gap-2 mb-2" th:unless="${#lists.isEmpty(d.suitable)}">
@@ -51,7 +51,7 @@
         <span class="badge-pill badge-sale" th:text="${d.mSimilar} + ' شبيه'"></span>
       </div>
       <div th:if="${#lists.isEmpty(d.suitable)}">
-        <p class="text-muted mb-2">لا توجد عقارات منشورة تطابق هذا الطلب حاليًا. الغرض والمدينة شرطان أساسيان.</p>
+        <p class="text-muted mb-2">لا توجد عقارات منشورة أو في ذاكرة العقار تطابق هذا الطلب حاليًا. الغرض والمدينة شرطان أساسيان.</p>
         <div class="alert alert-warning py-2 px-3 small mb-0" th:if="${!d.info.ok}">
           لم يستطع المطابق فهم الطلب:
           <span th:if="${d.info.purpose == null}">الغرض (بيع/إيجار) غير محدد.</span>
@@ -60,24 +60,7 @@
         </div>
         <div class="small text-muted" th:if="${d.info.ok}">المفهوم من الطلب: <b th:text="${d.info.purpose}"></b> · <b th:text="${d.info.city}"></b><span th:if="${d.info.category != null}"> · <b th:text="${d.info.category}"></b></span><span th:if="${d.info.districts != null}"> · الأحياء: <b th:text="${d.info.districts}"></b></span></div>
       </div>
-      <div th:each="s : ${d.suitable}" class="vx-side mb-2" style="height:auto">
-        <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
-          <div class="d-flex gap-3 align-items-center">
-            <span class="vx-score" th:classappend="${s.grade}" th:text="${s.score}"></span>
-            <div>
-              <div><b>عقار #<span th:text="${s.id}"></span></b> <span class="badge-pill" th:classappend="${s.grade=='exact'}?'badge-active':'badge-sale'" th:text="${s.gradeLabel}"></span></div>
-              <div class="small" th:text="${s.summary}"></div>
-              <div class="small text-muted" th:text="${s.reasons}"></div>
-              <div class="small text-muted"><span th:text="${s.contactName}"></span> <span th:text="${s.contactPhone}" dir="ltr"></span></div>
-            </div>
-          </div>
-          <div class="d-flex gap-2">
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/estates/{id}(id=${s.id})}" target="_blank">فتح العقار</a>
-            <a th:if="${s.waLink != null}" class="btn btn-success btn-sm" th:href="${s.waLink}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> المعلن</a>
-            <a th:if="${s.contactTel != null}" class="btn btn-outline-secondary btn-sm" th:href="${s.contactTel}"><i class="bi bi-telephone"></i></a>
-          </div>
-        </div>
-      </div>
+      <div th:replace="~{fragments/match-card :: list(${d.suitable})}"></div>
     </div>
 
     <details class="card section-card" th:if="${!#lists.isEmpty(d.all)}">

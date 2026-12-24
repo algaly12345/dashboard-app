@@ -62,25 +62,7 @@
         <span th:if="${!d.complete}">لا تُحسب المطابقة لأن البيانات ناقصة.</span>
         <span th:if="${d.complete}">لا توجد مطابقات حاليًا. الغرض والمدينة شرطان أساسيان.</span>
       </p>
-      <div th:each="m : ${found}" class="vx-side mb-2" style="height:auto">
-        <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
-          <div class="d-flex gap-3 align-items-center">
-            <span class="vx-score" th:classappend="${m.grade}" th:text="${m.score}"></span>
-            <div>
-              <div><span class="badge-pill badge-tour" th:text="${m.typeLabel}"></span> <b>#<span th:text="${m.id}"></span></b>
-                <span class="badge-pill" th:classappend="${m.grade=='exact'}?'badge-active':'badge-sale'" th:text="${m.gradeLabel}"></span></div>
-              <div class="small" th:text="${m.summary}"></div>
-              <div class="small text-muted" th:text="${m.reasons}"></div>
-              <div class="small text-muted"><span th:text="${m.contactName}"></span> <span th:text="${m.contactPhone}" dir="ltr"></span></div>
-            </div>
-          </div>
-          <div class="d-flex gap-2">
-            <a th:if="${m.url != null}" class="btn btn-outline-secondary btn-sm" th:href="${m.url}" target="_blank">فتح</a>
-            <a th:if="${m.contactWa != null}" class="btn btn-success btn-sm" th:href="${m.contactWa}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
-            <a th:if="${m.contactTel != null}" class="btn btn-outline-secondary btn-sm" th:href="${m.contactTel}"><i class="bi bi-telephone"></i></a>
-          </div>
-        </div>
-      </div>
+      <div th:replace="~{fragments/match-card :: list(${found})}"></div>
     </div>
 
     <div class="card section-card mb-3">

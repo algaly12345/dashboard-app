@@ -29,36 +29,37 @@
 
   <div class="er-list">
     <div class="er-card" th:each="r : ${rows}">
-      <div class="er-score" th:classappend="${r.grade}">
-        <b th:text="${r.score}"></b><small th:text="${r.gradeLabel}"></small>
+      <div class="er-score" th:classappend="${r['grade']}">
+        <b th:text="${r['score']}"></b><small th:text="${r['gradeLabel']}"></small>
       </div>
       <div class="er-main">
         <div class="er-line1">
-          <span class="er-id">طلب #<span th:text="${r.id}"></span></span>
-          <span class="er-chip" th:if="${r.purpose}" th:text="${r.purpose}"></span>
-          <span class="er-chip" th:if="${r.category}" th:text="${r.category}"></span>
-          <span class="er-chip" th:if="${r.city}"><i class="bi bi-geo-alt"></i> <span th:text="${r.city}"></span></span>
-          <span class="er-muted" th:if="${r.created}" th:text="${r.created}"></span>
+          <span class="er-id"><span th:text="${r['typeLabel']} ?: 'طلب'"></span> #<span th:text="${r['id']}"></span></span>
+          <span class="er-chip" th:if="${r['purpose']}" th:text="${r['purpose']}"></span>
+          <span class="er-chip" th:if="${r['category']}" th:text="${r['category']}"></span>
+          <span class="er-chip" th:if="${r['city']}"><i class="bi bi-geo-alt"></i> <span th:text="${r['city']}"></span></span>
+          <span class="er-muted" th:if="${r['created']}" th:text="${r['created']}"></span>
         </div>
         <div class="er-line2">
-          <span th:if="${r.districts}"><i class="bi bi-signpost-2"></i> <span th:text="${r.districts}"></span></span>
-          <span th:if="${r.price}"><i class="bi bi-cash-coin"></i> <span th:text="${r.price}"></span></span>
-          <span th:if="${r.area}"><i class="bi bi-arrows-fullscreen"></i> <span th:text="${r.area}"></span></span>
+          <span th:if="${r['districts']}"><i class="bi bi-signpost-2"></i> <span th:text="${r['districts']}"></span></span>
+          <span th:if="${r['price']}"><i class="bi bi-cash-coin"></i> <span th:text="${r['price']}"></span></span>
+          <span th:if="${r['area']}"><i class="bi bi-arrows-fullscreen"></i> <span th:text="${r['area']}"></span></span>
         </div>
-        <div class="er-reasons" th:if="${r.reasons}" th:text="${r.reasons}"></div>
-        <div class="er-notes" th:if="${r.notes}" th:text="${r.notes}"></div>
+        <div class="er-line2" th:if="${r['summary'] != null and r['purpose'] == null}" th:text="${r['summary']}"></div>
+        <div class="er-reasons" th:if="${r['reasons']}" th:text="${r['reasons']}"></div>
+        <div class="er-notes" th:if="${r['notes']}" th:text="${r['notes']}"></div>
       </div>
       <div class="er-contact">
         <div class="er-who">
           <i class="bi bi-person-circle"></i>
-          <span th:text="${r.name} ?: 'طالب غير معروف'"></span>
+          <span th:text="${r['contactName']} ?: 'غير معروف'"></span>
         </div>
-        <div class="er-phone" dir="ltr" th:if="${r.phone}" th:text="${r.phone}"></div>
-        <div class="er-actions" th:if="${r.phone}">
-          <a class="er-btn wa" th:if="${r.wa}" th:href="${r.wa}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
-          <a class="er-btn tel" th:if="${r.tel}" th:href="${r.tel}"><i class="bi bi-telephone"></i> اتصال</a>
+        <div class="er-phone" dir="ltr" th:if="${r['contactPhone']}" th:text="${r['contactPhone']}"></div>
+        <div class="er-actions" th:if="${r['contactPhone']}">
+          <a class="er-btn wa" th:if="${r['contactWa']}" th:href="${r['contactWa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a class="er-btn tel" th:if="${r['contactTel']}" th:href="${r['contactTel']}"><i class="bi bi-telephone"></i> اتصال</a>
         </div>
-        <div class="er-muted" th:unless="${r.phone}">لا يوجد رقم</div>
+        <div class="er-muted" th:unless="${r['contactPhone']}">لا يوجد رقم</div>
       </div>
     </div>
   </div>

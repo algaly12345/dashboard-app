@@ -374,15 +374,25 @@ public class VaultMatchService {
                 requests.add(c);
             }
 
+            List<Cand> waOfferC = new ArrayList<>(), waRequestC = new ArrayList<>();
+            try {
+                WaCtx wc = waContext();
+                for (Src w : wc.waOffers) waOfferC.add(waCand(w, wc));
+                for (Src w : wc.waRequests) waRequestC.add(waCand(w, wc));
+            } catch (RuntimeException ex) {
+                log.warn("wa records skipped in cycle: {}", ex.getMessage());
+            }
             int saved = 0;
             for (Cand v : vaultCands) {
                 boolean isRequest = "request".equals(vaultKind.get(v.id));
                 List<Cand> pool = new ArrayList<>();
                 if (isRequest) {
                     pool.addAll(estates);
+                    pool.addAll(waOfferC);
                     for (Cand o : vaultCands) if ("offer".equals(vaultKind.get(o.id))) pool.add(o);
                 } else {
                     pool.addAll(requests);
+                    pool.addAll(waRequestC);
                     for (Cand o : vaultCands) if ("request".equals(vaultKind.get(o.id))) pool.add(o);
                 }
                 for (Cand c : pool) {
@@ -412,6 +422,23 @@ public class VaultMatchService {
         } finally {
             running.set(false);
         }
+    }
+
+    private Cand waCand(Src w, WaCtx c) {
+        Cand x = new Cand();
+        x.type = w.type; x.id = w.id; x.spec = w.spec;
+        x.contactName = cut(str(w.row.get("contact_name")), 190);
+        x.contactPhone = cut(str(w.row.get("contact_phone")), 60);
+        x.summary = summarize(w.spec, c.categoryNames, c.cities, str(w.row.get("city_name")));
+        return x;
+    }
+
+    private static String cpLabelOf(String ct) {
+        if ("estate".equals(ct)) return "عقار منشور";
+        if ("estate_request".equals(ct)) return "طلب في التطبيق";
+        if ("wa_offer".equals(ct)) return "واتساب · عرض";
+        if ("wa_request".equals(ct)) return "واتساب · طلب";
+        return "ذاكرة عقار";
     }
 
     private Object cityRaw(Object o, Map<String, String> cities) {
@@ -463,7 +490,7 @@ public class VaultMatchService {
             o.put("gradeLabel", sc != null && sc.intValue() >= cfg.exactMin ? "مطابق" : "شبيه");
             Map<String, Object> det = vault.details(((Number) r.get("item_id")).longValue());
             o.put("item", det);
-            o.put("cpLabel", "estate".equals(ct) ? "عقار منشور" : ("estate_request".equals(ct) ? "طلب في التطبيق" : "ذاكرة عقار"));
+            o.put("cpLabel", cpLabelOf(ct));
             o.put("statusLabel", MSTATUS.getOrDefault(String.valueOf(r.get("status")), String.valueOf(r.get("status"))));
             Object ph = r.get("client_phone");
             o.put("clientWa", Phones.wa(ph == null ? null : ph.toString()));
@@ -527,7 +554,7 @@ public class VaultMatchService {
             o.put("grade", sc >= cfg.exactMin ? "exact" : "similar");
             o.put("gradeLabel", sc >= cfg.exactMin ? "مطابق" : "شبيه");
             String ct = String.valueOf(r.get("counterpart_type"));
-            o.put("cpLabel", "estate".equals(ct) ? "عقار منشور" : ("estate_request".equals(ct) ? "طلب في التطبيق" : "ذاكرة عقار"));
+            o.put("cpLabel", cpLabelOf(ct));
             out.add(o);
         }
         return out;
@@ -591,6 +618,36 @@ public class VaultMatchService {
         String bd = d.get("brokerPhone") == null ? null : Phones.wa(String.valueOf(d.get("brokerPhone")));
         c2.put("wa", bd == null ? "" : bd);
         contacts.add(c2);
+        side.put("contacts", contacts);
+        side.put("all", new ArrayList<Map<String, String>>());
+        return side;
+    }
+
+    private Map<String, Object> sideFromWa(Map<String, Object> r, long id, Spec sp, Map<Long, String> categoryNames,
+                                           Map<String, String> cities) {
+        boolean req = "request".equals(str(r.get("record_type")));
+        Map<String, Object> side = new LinkedHashMap<>();
+        side.put("title", (req ? "طلب واتساب #" : "عرض واتساب #") + id);
+        side.put("subtitle", null);
+        side.put("source", "سجلات الواتساب");
+        side.put("badge", req ? "طلب" : "عرض");
+        side.put("kind", req ? "request" : "offer");
+        side.put("link", "/wa?open=" + id);
+        List<Map<String, String>> f = new ArrayList<>();
+        f.add(kv("الغرض", sp.purpose == null ? "—" : ("sale".equals(sp.purpose) ? "بيع" : "إيجار")));
+        f.add(kv("التصنيف", sp.categoryId == null ? "—" : categoryNames.get(sp.categoryId)));
+        f.add(kv("المدينة", str(r.get("city_name")) == null ? "—" : str(r.get("city_name"))));
+        f.add(kv("الحي", str(r.get("district")) == null ? "—" : str(r.get("district"))));
+        f.add(kv("المساحة", rng(sp.areaMin, sp.areaMax, " م²")));
+        f.add(kv("السعر / الميزانية", rng(sp.priceMin, sp.priceMax, " ريال")));
+        if (str(r.get("notes")) != null) f.add(kv("ملاحظات", cut(str(r.get("notes")), 400)));
+        side.put("fields", f);
+        String phone = str(r.get("contact_phone"));
+        Map<String, String> c = kv("صاحب السجل", str(r.get("contact_name")));
+        c.put("phone", phone == null ? "" : phone);
+        c.put("wa", phone == null || Phones.wa(phone) == null ? "" : Phones.wa(phone));
+        List<Map<String, String>> contacts = new ArrayList<>();
+        contacts.add(c);
         side.put("contacts", contacts);
         side.put("all", new ArrayList<Map<String, String>>());
         return side;
@@ -679,6 +736,12 @@ public class VaultMatchService {
             List<Map<String, Object>> crows = jdbc.queryForList("select * from vault_items where id = ?", cpId);
             cpSpec = vaultSpec(lower(crows.get(0)), cities, districts, groups);
             right = sideFromVault(cd);
+        } else if (type.startsWith("wa_")) {
+            List<Map<String, Object>> wrows = jdbc.queryForList("select * from wa_records where id = ?", cpId);
+            if (wrows.isEmpty()) return null;
+            Map<String, Object> wr = lower(wrows.get(0));
+            cpSpec = waSpec(wr, cities, groups);
+            right = sideFromWa(wr, cpId, cpSpec, categoryNames, cities);
         } else {
             List<Map<String, Object>> crows = jdbc.queryForList(
                     "select * from " + ("estate".equals(type) ? "estates" : "estate_requests") + " where id = ?", cpId);
@@ -766,9 +829,18 @@ public class VaultMatchService {
             o.put("contactName", adv != null ? adv.toString() : (uid == null ? null : userNames.get(uid)));
             String phone = uid == null ? null : userPhones.get(uid);
             o.put("contactPhone", phone);
-            o.put("contactWa", Phones.wa(phone));
+            o.put("contactWa", Phones.waLink(phone, "مرحبًا، نتواصل معك من تطبيق أبعاد بخصوص عقارك. لدينا عميل مهتم بمواصفات مشابهة، هل ما زال متاحًا؟"));
             o.put("contactTel", Phones.tel(phone));
+            o.put("type", "estate");
+            o.put("typeLabel", "عقار منشور");
+            o.put("url", "/estates/" + id);
             out.add(o);
+        }
+        for (Src v : loadVaultSources(cities, districts, groups, "offer")) {
+            Result res = VaultMatcher.score(v.spec, req, cfg);
+            if (res == null) continue;
+            out.add(vaultEntry(v, res, categoryNames, cities, userNames, userPhones,
+                    "مرحبًا، نتواصل معك من أبعاد بخصوص عقارك المسجل. لدينا عميل مهتم بمواصفات مشابهة، هل ما زال متاحًا؟"));
         }
         out.sort((a, b) -> Integer.compare((Integer) b.get("score"), (Integer) a.get("score")));
         return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
@@ -804,6 +876,7 @@ public class VaultMatchService {
             mergeDistricts(q, r, reqDistricts);
             requests.add(q);
         }
+        for (Src v : loadVaultSources(cities, districts, groups, "request")) requests.add(v.spec);
         StringBuilder ph = new StringBuilder();
         List<Object> args = new ArrayList<>();
         if (estateIds != null) for (Long id : estateIds) { ph.append(ph.length() == 0 ? "?" : ",?"); args.add(id); }
@@ -867,12 +940,59 @@ public class VaultMatchService {
         Map<String, Object> row;
     }
 
+    /** Open vault items of one kind ("offer" or "request") as matching sources. */
+    private List<Src> loadVaultSources(Map<String, String> cities, Map<String, String> districts, Map<Long, String> groups, String kind) {
+        List<Src> out = new ArrayList<>();
+        try {
+            for (Map<String, Object> raw : jdbc.queryForList(
+                    "select * from vault_items where status in ('new','active','negotiating') and kind = ?", kind)) {
+                Map<String, Object> r = lower(raw);
+                Long id = lng(r.get("id"));
+                if (id == null) continue;
+                Src x = new Src();
+                x.type = "request".equals(kind) ? "vault_request" : "vault_offer";
+                x.id = id; x.row = r;
+                x.spec = vaultSpec(r, cities, districts, groups);
+                out.add(x);
+            }
+        } catch (RuntimeException ignored) {
+            // vault_items missing
+        }
+        return out;
+    }
+
+    /** Result row for a vault item, with the keys the shared match card expects. */
+    private Map<String, Object> vaultEntry(Src v, Result res, Map<Long, String> categoryNames, Map<String, String> cities,
+                                           Map<String, String> userNames, Map<String, String> userPhones, String waText) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("type", v.type);
+        o.put("typeLabel", "vault_request".equals(v.type) ? "ذاكرة عقار · طلب" : "ذاكرة عقار · عرض");
+        o.put("id", v.id);
+        o.put("score", res.score);
+        o.put("grade", res.grade);
+        o.put("gradeLabel", "exact".equals(res.grade) ? "مطابق" : "شبيه");
+        o.put("reasons", String.join("، ", res.reasons));
+        o.put("summary", summarize(v.spec, categoryNames, cities, cityRaw(v.row.get("city_id"), cities)));
+        o.put("url", "/vault/items/" + v.id);
+        String uid = v.spec.userId == null ? null : String.valueOf(v.spec.userId);
+        String name = uid == null ? null : userNames.get(uid);
+        String phone = uid == null ? null : userPhones.get(uid);
+        o.put("contactName", name);
+        o.put("contactPhone", phone);
+        o.put("contactWa", Phones.waLink(phone, waText));
+        o.put("contactTel", Phones.tel(phone));
+        String client = str(v.row.get("client_name"));
+        o.put("note", client == null ? null : "العميل: " + client + (str(v.row.get("client_phone")) == null ? "" : " · " + str(v.row.get("client_phone"))));
+        return o;
+    }
+
     private static final class WaCtx {
         Map<String, String> cities, districts;
         Map<Long, String> categoryNames, groups;
         Map<String, String> userNames, userPhones;
         Config cfg;
         List<Src> estates = new ArrayList<>(), requests = new ArrayList<>(), waOffers = new ArrayList<>(), waRequests = new ArrayList<>();
+        List<Src> vaultOffers = new ArrayList<>(), vaultRequests = new ArrayList<>();
     }
 
     /** Spec of a WhatsApp record. The city comes from city_name only: the bot's city_id is not trusted to match ours. */
@@ -953,6 +1073,8 @@ public class VaultMatchService {
             mergeDistricts(x.spec, r, reqDistricts);
             c.requests.add(x);
         }
+        c.vaultOffers = loadVaultSources(c.cities, c.districts, c.groups, "offer");
+        c.vaultRequests = loadVaultSources(c.cities, c.districts, c.groups, "request");
         try {
             for (Map<String, Object> raw : jdbc.queryForList(
                     "select * from wa_records where deleted = 0 and is_complete = 1 and admin_status <> 'dismissed'")) {
@@ -976,9 +1098,11 @@ public class VaultMatchService {
         if ("wa_offer".equals(w.type)) {
             for (Src q : c.requests) addPair(out, w, q, VaultMatcher.score(w.spec, q.spec, c.cfg));
             for (Src q : c.waRequests) if (q.id != w.id) addPair(out, w, q, VaultMatcher.score(w.spec, q.spec, c.cfg));
+            for (Src q : c.vaultRequests) addPair(out, w, q, VaultMatcher.score(w.spec, q.spec, c.cfg));
         } else {
             for (Src o : c.estates) addPair(out, o, w, VaultMatcher.score(o.spec, w.spec, c.cfg));
             for (Src o : c.waOffers) if (o.id != w.id) addPair(out, o, w, VaultMatcher.score(o.spec, w.spec, c.cfg));
+            for (Src o : c.vaultOffers) addPair(out, o, w, VaultMatcher.score(o.spec, w.spec, c.cfg));
         }
         return out;
     }
@@ -1049,6 +1173,10 @@ public class VaultMatchService {
                 name = uid == null ? null : c.userNames.get(uid);
                 Object cp = other.row.get("contact_phone");
                 phone = cp != null && !cp.toString().isBlank() ? cp.toString() : (uid == null ? null : c.userPhones.get(uid));
+            } else if (other.type.startsWith("vault_")) {
+                out.add(vaultEntry(other, res, c.categoryNames, c.cities, c.userNames, c.userPhones,
+                        "مرحبًا، لدينا ما قد يناسب " + (iAmOffer ? "طلبك" : "عرضك") + " في أبعاد. هل ما زلت مهتمًا؟"));
+                continue;
             } else {
                 label = "سجل واتساب";
                 url = "/wa?open=" + other.id;
@@ -1146,7 +1274,21 @@ public class VaultMatchService {
             o.put("phone", phone);
             o.put("wa", Phones.waLink(phone, "مرحبًا" + (name == null ? "" : " " + name) + "، " + waText.substring("مرحبًا، ".length())));
             o.put("tel", Phones.tel(phone));
+            o.put("type", "estate_request");
+            o.put("typeLabel", "طلب في التطبيق");
+            o.put("contactName", name);
+            o.put("contactPhone", phone);
+            o.put("contactWa", o.get("wa"));
+            o.put("contactTel", o.get("tel"));
+            o.put("summary", summarize(q, categoryNames, cities, cityRaw == null ? q.city : cityRaw));
+            o.put("note", notes == null || notes.toString().isBlank() ? null : notes.toString());
+            o.put("url", null);
             out.add(o);
+        }
+        for (Src v : loadVaultSources(cities, districts, groups, "request")) {
+            Result res = VaultMatcher.score(es, v.spec, cfg);
+            if (res == null) continue;
+            out.add(vaultEntry(v, res, categoryNames, cities, userNames, userPhones, waText));
         }
         out.sort((a, b) -> Integer.compare((Integer) b.get("score"), (Integer) a.get("score")));
         return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
@@ -1170,6 +1312,7 @@ public class VaultMatchService {
         for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
             estates.add(specFrom(lower(raw), cities, districts, groups));
         }
+        for (Src v : loadVaultSources(cities, districts, groups, "offer")) estates.add(v.spec);
         Map<String, java.util.Set<String>> reqDistricts = requestDistricts(districts);
         for (Map<String, Object> raw : requestRows) {
             Map<String, Object> r = lower(raw);
