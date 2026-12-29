@@ -19,6 +19,8 @@ public final class VaultMatcher {
         public int wCategory = 30, wDistrict = 25, wPrice = 25, wArea = 15, wUsage = 5;
         public int exactMin = 85, similarMin = 65;
         public int priceTol = 15, areaTol = 15;   // percent
+        /** When a request names a single number (a ceiling), offers below this % of it lose points. 0 turns it off. */
+        public int priceFloor = 70, areaFloor = 70;
     }
 
     /** Normalized description of a property (offer) or a request. Null means unknown. */
@@ -93,9 +95,9 @@ public final class VaultMatcher {
         got += pd; parts.add(new Part("الحي", pd, c.wDistrict, nd));
 
         got += rangePart(offer.priceMin, offer.priceMax, request.priceMin, request.priceMax,
-                c.wPrice, c.priceTol, "السعر", "داخل الميزانية", "الطلب لم يحدد ميزانية", why, parts);
+                c.wPrice, c.priceTol, c.priceFloor, "السعر", "داخل الميزانية", "الطلب لم يحدد ميزانية", why, parts);
         got += rangePart(offer.areaMin, offer.areaMax, request.areaMin, request.areaMax,
-                c.wArea, c.areaTol, "المساحة", "داخل النطاق", "الطلب لم يحدد مساحة", why, parts);
+                c.wArea, c.areaTol, c.areaFloor, "المساحة", "داخل النطاق", "الطلب لم يحدد مساحة", why, parts);
 
         // usage
         double pu; String nu;
@@ -114,7 +116,7 @@ public final class VaultMatcher {
     private static boolean pos(Double d) { return d != null && d > 0; }
 
     /** Full weight if the request left it empty or the offer is inside; half within tolerance; else 0. */
-    private static double rangePart(Double oMin, Double oMax, Double rMin, Double rMax, int weight, int tolPct,
+    private static double rangePart(Double oMin, Double oMax, Double rMin, Double rMax, int weight, int tolPct, int floorPct,
                                     String label, String insideText, String emptyText, List<String> why, List<Part> parts) {
         double pts; String note;
         if (!pos(rMin) && !pos(rMax)) { pts = weight; note = emptyText; }
@@ -122,14 +124,17 @@ public final class VaultMatcher {
         else {
             double oLo = pos(oMin) ? oMin : oMax, oHi = pos(oMax) ? oMax : oMin;
             if (oLo > oHi) { double t = oLo; oLo = oHi; oHi = t; }
+            boolean floored = false;
             double rLo = pos(rMin) ? rMin : 0;
+            if (!pos(rMin) && pos(rMax) && floorPct > 0) { rLo = rMax * floorPct / 100.0; floored = true; }
             double rHi = pos(rMax) ? rMax : Double.MAX_VALUE;
             if (oLo <= rHi && rLo <= oHi) { pts = weight; note = label + " " + insideText; why.add(note); }
             else {
                 double pct; boolean above;
                 if (oLo > rHi) { pct = (oLo - rHi) / rHi * 100.0; above = true; }
                 else { pct = (rLo - oHi) / rLo * 100.0; above = false; }
-                note = label + (above ? " أعلى بـ " : " أقل بـ ") + Math.round(pct) + "%";
+                double shown = (!above && floored) ? (rMax - oHi) / rMax * 100.0 : pct;
+                note = label + (above ? " أعلى بـ " : (floored ? " أقل من المطلوب بـ " : " أقل بـ ")) + Math.round(shown) + "%";
                 why.add(note);
                 pts = pct <= tolPct ? weight * 0.5 : 0;
             }

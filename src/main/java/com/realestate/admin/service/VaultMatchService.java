@@ -986,6 +986,316 @@ public class VaultMatchService {
         return o;
     }
 
+    // ------------------------------------------------------------------ unified list of every match
+
+    private volatile List<Map<String, Object>> allCache;
+    private volatile long allAt;
+    private volatile boolean stateReady;
+    private static final java.util.Set<String> PAIR_STATUS = new java.util.LinkedHashSet<>(
+            java.util.Arrays.asList("new", "contacted", "progress", "done", "dismissed"));
+    public static final Map<String, String> PAIR_STATUS_LABELS = new LinkedHashMap<>();
+    static {
+        PAIR_STATUS_LABELS.put("new", "جديدة");
+        PAIR_STATUS_LABELS.put("contacted", "تم التواصل");
+        PAIR_STATUS_LABELS.put("progress", "قيد المتابعة");
+        PAIR_STATUS_LABELS.put("done", "تمت");
+        PAIR_STATUS_LABELS.put("dismissed", "مستبعدة");
+    }
+
+    /** Settings changed: drop every cached count and list so the screens recompute with the new weights. */
+    private void clearCaches() {
+        allCache = null;
+        allCountsCache = null;
+        waCountsCache = null;
+    }
+
+    private void ensureState() {
+        if (stateReady) return;
+        jdbc.execute("create table if not exists match_pair_state (pair_key varchar(80) not null primary key,"
+                + " status varchar(20) not null default 'new', note varchar(500) null,"
+                + " updated_at datetime not null default current_timestamp) default charset=utf8mb4");
+        stateReady = true;
+    }
+
+    private static long tsOf(Object o) {
+        if (o == null) return 0;
+        if (o instanceof java.util.Date) return ((java.util.Date) o).getTime();
+        if (o instanceof java.time.LocalDateTime) return ((java.time.LocalDateTime) o).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        String t = o.toString().trim().replace('T', ' ');
+        try {
+            return Timestamp.valueOf(t.length() >= 19 ? t.substring(0, 19) : t + " 00:00:00").getTime();
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    private static String dayOf(long ts) {
+        if (ts <= 0) return null;
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new java.util.Date(ts));
+    }
+
+    /** One side of a match as the list and the details show it. */
+    private Map<String, Object> srcInfo(Src x, WaCtx c, boolean offerSide) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        Map<String, Object> r = x.row;
+        String name = null, phone = null, url = null, label;
+        Object cityRaw;
+        switch (x.type) {
+            case "estate": {
+                label = "عقار منشور";
+                Object adv = r.get("advertisername");
+                if (adv == null) adv = r.get("advertiser_name");
+                String uid = x.spec.userId == null ? null : String.valueOf(x.spec.userId);
+                name = adv != null ? adv.toString() : (uid == null ? null : c.userNames.get(uid));
+                phone = uid == null ? null : c.userPhones.get(uid);
+                url = "/estates/" + x.id;
+                cityRaw = pick(r, C_CITY) == null ? null : cityRaw(pick(r, C_CITY), c.cities);
+                break;
+            }
+            case "estate_request": {
+                label = "طلب في التطبيق";
+                String uid = x.spec.userId == null ? null : String.valueOf(x.spec.userId);
+                name = uid == null ? null : c.userNames.get(uid);
+                phone = uid == null ? null : c.userPhones.get(uid);
+                url = "/requests";
+                cityRaw = pick(r, C_CITY) == null ? null : cityRaw(pick(r, C_CITY), c.cities);
+                break;
+            }
+            case "wa_offer": case "wa_request": {
+                label = "wa_request".equals(x.type) ? "واتساب · طلب" : "واتساب · عرض";
+                name = str(r.get("contact_name"));
+                phone = str(r.get("contact_phone"));
+                url = "/wa?open=" + x.id;
+                cityRaw = str(r.get("city_name"));
+                break;
+            }
+            default: {
+                label = "vault_request".equals(x.type) ? "ذاكرة عقار · طلب" : "ذاكرة عقار · عرض";
+                String uid = x.spec.userId == null ? null : String.valueOf(x.spec.userId);
+                name = uid == null ? null : c.userNames.get(uid);
+                phone = uid == null ? null : c.userPhones.get(uid);
+                url = "/vault/items/" + x.id;
+                cityRaw = cityRaw(r.get("city_id"), c.cities);
+            }
+        }
+        long ts = tsOf(r.get("created_at"));
+        m.put("type", x.type);
+        m.put("typeLabel", label);
+        m.put("id", x.id);
+        m.put("summary", summarize(x.spec, c.categoryNames, c.cities, cityRaw));
+        m.put("name", name);
+        m.put("phone", phone);
+        m.put("wa", phone == null ? null : Phones.waLink(phone, offerSide
+                ? "مرحبًا، لدينا عميل مهتم بمواصفات عقارك. هل ما زال متاحًا؟"
+                : "مرحبًا، لدينا عقار قد يناسب طلبك. هل ما زلت مهتمًا؟"));
+        m.put("tel", phone == null ? null : Phones.tel(phone));
+        m.put("url", url);
+        m.put("ts", ts);
+        m.put("created", dayOf(ts));
+        return m;
+    }
+
+    private List<Map<String, String>> sideFields(Src x, WaCtx c) {
+        Spec sp = x.spec;
+        List<Map<String, String>> f = new ArrayList<>();
+        f.add(kv("الغرض", sp.purpose == null ? null : ("sale".equals(sp.purpose) ? "بيع" : "إيجار")));
+        f.add(kv("التصنيف", sp.categoryId == null ? null : c.categoryNames.get(sp.categoryId)));
+        f.add(kv("المدينة", sp.city));
+        f.add(kv("الأحياء", sp.districts.isEmpty() ? null : String.join("، ", sp.districts)));
+        f.add(kv("المساحة", rng(sp.areaMin, sp.areaMax, " م²")));
+        f.add(kv("السعر / الميزانية", rng(sp.priceMin, sp.priceMax, " ريال")));
+        f.add(kv("الاستخدام", usageLabel(sp.usage)));
+        Object notes = pick(x.row, new String[] {"notes", "description", "details", "note"});
+        if (notes != null) f.add(kv("ملاحظات", cut(notes.toString(), 600)));
+        return f;
+    }
+
+    /** Every offer/request pair across estates, app requests, WhatsApp records and the vault. Cached for a minute. */
+    public synchronized List<Map<String, Object>> allMatches() {
+        long now = System.currentTimeMillis();
+        if (allCache != null && now - allAt < 60_000) return allCache;
+        WaCtx c = waContext();
+        List<Src> offers = new ArrayList<>(c.estates);
+        offers.addAll(c.waOffers);
+        offers.addAll(c.vaultOffers);
+        List<Src> reqs = new ArrayList<>(c.requests);
+        reqs.addAll(c.waRequests);
+        reqs.addAll(c.vaultRequests);
+        Map<String, List<Src>> byKey = new HashMap<>();
+        for (Src q : reqs) {
+            if (q.spec.purpose == null || q.spec.city == null) continue;
+            byKey.computeIfAbsent(q.spec.purpose + "|" + q.spec.city, k -> new ArrayList<>()).add(q);
+        }
+        Map<String, Map<String, Object>> infoCache = new HashMap<>();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Src o : offers) {
+            if (o.spec.purpose == null || o.spec.city == null) continue;
+            List<Src> pool = byKey.get(o.spec.purpose + "|" + o.spec.city);
+            if (pool == null) continue;
+            for (Src q : pool) {
+                boolean bothVault = o.type.startsWith("vault_") && q.type.startsWith("vault_");
+                if (bothVault && o.spec.userId != null && o.spec.userId.equals(q.spec.userId)) continue;
+                Result res = VaultMatcher.score(o.spec, q.spec, c.cfg);
+                if (res == null) continue;
+                Map<String, Object> e = new LinkedHashMap<>();
+                String ok = o.type + ":" + o.id, qk = q.type + ":" + q.id;
+                e.put("key", ok + "|" + qk);
+                e.put("offer", infoCache.computeIfAbsent("o" + ok, k -> srcInfo(o, c, true)));
+                e.put("request", infoCache.computeIfAbsent("r" + qk, k -> srcInfo(q, c, false)));
+                e.put("score", res.score);
+                e.put("grade", res.score >= c.cfg.exactMin ? "exact" : "similar");
+                e.put("gradeLabel", res.score >= c.cfg.exactMin ? "مطابق" : "شبيه");
+                e.put("reasons", String.join("، ", res.reasons));
+                long ts = Math.max((Long) ((Map<String, Object>) e.get("offer")).get("ts"), (Long) ((Map<String, Object>) e.get("request")).get("ts"));
+                e.put("ts", ts);
+                e.put("created", dayOf(ts));
+                e.put("_o", o);
+                e.put("_q", q);
+                e.put("_c", c);
+                e.put("_res", res);
+                out.add(e);
+            }
+        }
+        out.sort((a, b) -> {
+            int d = Integer.compare((Integer) b.get("score"), (Integer) a.get("score"));
+            return d != 0 ? d : Long.compare((Long) b.get("ts"), (Long) a.get("ts"));
+        });
+        allCache = out;
+        allAt = now;
+        return out;
+    }
+
+    private Map<String, String> pairStates() {
+        Map<String, String> m = new HashMap<>();
+        try {
+            ensureState();
+            for (Map<String, Object> r : jdbc.queryForList("select pair_key, status from match_pair_state")) {
+                m.put(String.valueOf(r.get("pair_key")), String.valueOf(r.get("status")));
+            }
+        } catch (RuntimeException ignored) { }
+        return m;
+    }
+
+    private static boolean srcIs(String filter, String type) {
+        if (filter == null || filter.isEmpty()) return true;
+        if ("wa".equals(filter)) return type.startsWith("wa_");
+        if ("vault".equals(filter)) return type.startsWith("vault_");
+        if ("estate".equals(filter)) return "estate".equals(type);
+        if ("app".equals(filter)) return "estate_request".equals(type);
+        return true;
+    }
+
+    /** Filtered, paged view of allMatches(). Filters: grade, offerSrc, requestSrc, status, q, created, sort. */
+    public Map<String, Object> allMatchesPage(Map<String, String> f, int page, int size) {
+        List<Map<String, Object>> all = allMatches();
+        Map<String, String> states = pairStates();
+        String grade = f.get("grade"), os = f.get("offerSrc"), rs = f.get("requestSrc"), st = f.get("status"), created = f.get("created");
+        String q = f.get("q") == null ? "" : f.get("q").trim().toLowerCase(Locale.ROOT);
+        long from = 0;
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        long to = Long.MAX_VALUE;
+        if ("today".equals(created)) from = today.atStartOfDay(z).toInstant().toEpochMilli();
+        else if ("yesterday".equals(created)) { from = today.minusDays(1).atStartOfDay(z).toInstant().toEpochMilli(); to = today.atStartOfDay(z).toInstant().toEpochMilli(); }
+        else if ("week".equals(created)) from = today.minusDays(6).atStartOfDay(z).toInstant().toEpochMilli();
+        else if ("month".equals(created)) from = today.withDayOfMonth(1).atStartOfDay(z).toInstant().toEpochMilli();
+        else if ("30".equals(created)) from = today.minusDays(29).atStartOfDay(z).toInstant().toEpochMilli();
+        else if ("90".equals(created)) from = today.minusDays(89).atStartOfDay(z).toInstant().toEpochMilli();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int exact = 0, similar = 0, fresh = 0;
+        for (Map<String, Object> e : all) {
+            String key = (String) e.get("key");
+            String status = states.getOrDefault(key, "new");
+            Map<String, Object> o = (Map<String, Object>) e.get("offer"), r = (Map<String, Object>) e.get("request");
+            if (!srcIs(os, (String) o.get("type")) || !srcIs(rs, (String) r.get("type"))) continue;
+            if (st == null || st.isEmpty()) { if ("dismissed".equals(status)) continue; }
+            else if (!"all".equals(st) && !st.equals(status)) continue;
+            long ts = (Long) e.get("ts");
+            if (from > 0 && (ts < from || ts >= to)) continue;
+            if (!q.isEmpty()) {
+                String hay = (String.valueOf(o.get("name")) + " " + o.get("phone") + " " + o.get("summary") + " "
+                        + r.get("name") + " " + r.get("phone") + " " + r.get("summary") + " " + e.get("reasons")).toLowerCase(Locale.ROOT);
+                if (!hay.contains(q)) continue;
+            }
+            boolean ex = "exact".equals(e.get("grade"));
+            if (ex) exact++; else similar++;
+            if ("new".equals(status)) fresh++;
+            if ("exact".equals(grade) && !ex) continue;
+            if ("similar".equals(grade) && ex) continue;
+            Map<String, Object> row = new LinkedHashMap<>(e);
+            row.keySet().removeIf(k -> k.startsWith("_"));
+            row.put("status", status);
+            row.put("statusLabel", PAIR_STATUS_LABELS.getOrDefault(status, status));
+            rows.add(row);
+        }
+        if ("new".equals(f.get("sort"))) rows.sort((a, b) -> Long.compare((Long) b.get("ts"), (Long) a.get("ts")));
+        int total = rows.size();
+        int pages = Math.max(1, (total + size - 1) / size);
+        int p = Math.min(Math.max(0, page), pages - 1);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", new ArrayList<>(rows.subList(p * size, Math.min(total, p * size + size))));
+        out.put("total", total);
+        out.put("page", p);
+        out.put("pages", pages);
+        out.put("exact", exact);
+        out.put("similar", similar);
+        out.put("fresh", fresh);
+        out.put("all", all.size());
+        return out;
+    }
+
+    /** Both sides of one pair with the criterion breakdown; null if the pair no longer exists. */
+    public Map<String, Object> allMatchDetail(String key) {
+        for (Map<String, Object> e : allMatches()) {
+            if (!key.equals(e.get("key"))) continue;
+            Src o = (Src) e.get("_o"), q = (Src) e.get("_q");
+            WaCtx c = (WaCtx) e.get("_c");
+            Result res = (Result) e.get("_res");
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("key", key);
+            d.put("score", e.get("score"));
+            d.put("grade", e.get("grade"));
+            d.put("gradeLabel", e.get("gradeLabel"));
+            d.put("reasons", e.get("reasons"));
+            d.put("offer", e.get("offer"));
+            d.put("request", e.get("request"));
+            d.put("offerFields", sideFields(o, c));
+            d.put("requestFields", sideFields(q, c));
+            List<Map<String, Object>> parts = new ArrayList<>();
+            for (VaultMatcher.Part pt : res.parts) {
+                Map<String, Object> pm = new LinkedHashMap<>();
+                pm.put("label", pt.label);
+                pm.put("got", pt.gotRounded());
+                pm.put("max", pt.max);
+                pm.put("percent", pt.percent());
+                pm.put("level", pt.level);
+                pm.put("note", pt.note);
+                parts.add(pm);
+            }
+            d.put("parts", parts);
+            String status = "new", note = null;
+            try {
+                ensureState();
+                List<Map<String, Object>> rs = jdbc.queryForList("select status, note from match_pair_state where pair_key = ?", key);
+                if (!rs.isEmpty()) { status = String.valueOf(rs.get(0).get("status")); note = str(rs.get(0).get("note")); }
+            } catch (RuntimeException ignored) { }
+            d.put("status", status);
+            d.put("note", note);
+            d.put("statuses", PAIR_STATUS_LABELS);
+            return d;
+        }
+        return null;
+    }
+
+    public boolean setPairStatus(String key, String status, String note) {
+        if (key == null || key.length() > 80 || !PAIR_STATUS.contains(status)) return false;
+        ensureState();
+        jdbc.update("insert into match_pair_state (pair_key, status, note, updated_at) values (?,?,?, now())"
+                + " on duplicate key update status = values(status), note = values(note), updated_at = now()",
+                key, status, note == null || note.isBlank() ? null : cut(note.trim(), 500));
+        return true;
+    }
+
     private static final class WaCtx {
         Map<String, String> cities, districts;
         Map<Long, String> categoryNames, groups;
@@ -1354,7 +1664,9 @@ public class VaultMatchService {
         {"wCategory", "وزن نوع العقار", "30"}, {"wDistrict", "وزن الحي", "25"}, {"wPrice", "وزن السعر", "25"},
         {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"},
         {"exactMin", "حد «مطابق» (نقاط)", "85"}, {"similarMin", "حد «شبيه» (نقاط)", "65"},
-        {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"}
+        {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"},
+        {"priceFloor", "أدنى سعر مقبول عند ذكر رقم واحد في الطلب (% من الرقم، 0 = إيقاف)", "70"},
+        {"areaFloor", "أدنى مساحة مقبولة عند ذكر رقم واحد في الطلب (% من الرقم، 0 = إيقاف)", "70"}
     };
 
     public Map<String, String> settingsValues() {
@@ -1383,6 +1695,8 @@ public class VaultMatchService {
         c.similarMin = intOf(m.get("similarMin"), 65);
         c.priceTol = intOf(m.get("priceTol"), 15);
         c.areaTol = intOf(m.get("areaTol"), 15);
+        c.priceFloor = intOf(m.get("priceFloor"), 70);
+        c.areaFloor = intOf(m.get("areaFloor"), 70);
         return c;
     }
 
@@ -1422,6 +1736,7 @@ public class VaultMatchService {
         } catch (RuntimeException e) {
             return "تعذر الحفظ: " + e.getMessage();
         }
+        clearCaches();
         return null;
     }
 

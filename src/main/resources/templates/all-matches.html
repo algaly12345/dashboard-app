@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('كل المطابقات')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('allmatches')}"></div>
+
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'كل المطابقات')}"></div>
+
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="vx-title">كل المطابقات</h1>
+                    <div class="vx-sub">عروض وطلبات من: العقارات المنشورة، طلبات التطبيق، سجلات الواتساب، وذاكرة العقار — في قائمة واحدة</div>
+                </div>
+                <a class="btn btn-outline-secondary" th:href="@{/vault/matches}">صندوق ذاكرة العقار</a>
+            </div>
+
+            <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-diagram-3"></i></div><div class="kpi-label">كل المطابقات</div><div class="kpi-value" th:text="${k.all}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon success"><i class="bi bi-bullseye"></i></div><div class="kpi-label">مطابق</div><div class="kpi-value" th:text="${k.exact}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon amber"><i class="bi bi-intersect"></i></div><div class="kpi-label">شبيه</div><div class="kpi-value" th:text="${k.similar}">0</div></div></div>
+                <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon coral"><i class="bi bi-stars"></i></div><div class="kpi-label">جديدة (بلا متابعة)</div><div class="kpi-value" th:text="${k.fresh}">0</div></div></div>
+            </div>
+
+            <form th:action="@{/vault/all-matches}" method="get" class="card section-card mb-3" id="amForm0">
+                <input type="hidden" name="created" id="amCreated" th:value="${f['created']}">
+                <div class="mb-2">
+                    <div class="small text-muted mb-1">تاريخ المطابقة (أحدث الطرفين)</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == null or f['created'] == ''} ? 'on'" data-created="">الكل</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'today'} ? 'on'" data-created="today">اليوم</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'yesterday'} ? 'on'" data-created="yesterday">أمس</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'week'} ? 'on'" data-created="week">هذا الأسبوع</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == 'month'} ? 'on'" data-created="month">هذا الشهر</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == '30'} ? 'on'" data-created="30">آخر 30 يومًا</button>
+                        <button type="button" class="btn btn-sm vx-chipb" th:classappend="${f['created'] == '90'} ? 'on'" data-created="90">آخر 3 أشهر</button>
+                    </div>
+                </div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label">بحث</label>
+                        <input type="text" name="q" th:value="${f['q']}" class="form-control" placeholder="اسم، جوال، حي، تصنيف..."></div>
+                    <div class="col-md-2"><label class="form-label">الدرجة</label>
+                        <select name="grade" class="form-select"><option value="">مطابق وشبيه</option>
+                            <option value="exact" th:selected="${f['grade'] == 'exact'}">مطابق</option>
+                            <option value="similar" th:selected="${f['grade'] == 'similar'}">شبيه</option></select></div>
+                    <div class="col-md-2"><label class="form-label">مصدر العرض</label>
+                        <select name="offerSrc" class="form-select"><option value="">الكل</option>
+                            <option value="estate" th:selected="${f['offerSrc'] == 'estate'}">عقار منشور</option>
+                            <option value="wa" th:selected="${f['offerSrc'] == 'wa'}">واتساب</option>
+                            <option value="vault" th:selected="${f['offerSrc'] == 'vault'}">ذاكرة عقار</option></select></div>
+                    <div class="col-md-2"><label class="form-label">مصدر الطلب</label>
+                        <select name="requestSrc" class="form-select"><option value="">الكل</option>
+                            <option value="app" th:selected="${f['requestSrc'] == 'app'}">طلب في التطبيق</option>
+                            <option value="wa" th:selected="${f['requestSrc'] == 'wa'}">واتساب</option>
+                            <option value="vault" th:selected="${f['requestSrc'] == 'vault'}">ذاكرة عقار</option></select></div>
+                    <div class="col-md-2"><label class="form-label">المتابعة</label>
+                        <select name="status" class="form-select"><option value="">النشطة</option>
+                            <option th:each="s : ${statuses}" th:value="${s.key}" th:text="${s.value}" th:selected="${s.key == f['status']}"></option>
+                            <option value="all" th:selected="${f['status'] == 'all'}">الكل مع المستبعدة</option></select></div>
+                    <div class="col-md-1"><label class="form-label">الترتيب</label>
+                        <select name="sort" class="form-select"><option value="">الأعلى</option>
+                            <option value="new" th:selected="${f['sort'] == 'new'}">الأحدث</option></select></div>
+                </div>
+                <div class="mt-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-gold">تصفية</button>
+                    <a class="btn btn-outline-secondary" th:href="@{/vault/all-matches}">إعادة ضبط</a>
+                </div>
+            </form>
+
+            <div th:if="${#lists.isEmpty(rows)}" class="card section-card text-center py-5 text-muted">لا توجد مطابقات بهذه التصفية.</div>
+
+            <div class="am-list">
+                <div class="am" th:each="m : ${rows}" th:classappend="${m.grade}">
+                    <div class="am-score">
+                        <div class="am-ring" th:style="'--p:' + ${m.score}"><span th:text="${m.score}"></span></div>
+                        <span class="am-grade" th:classappend="${m.grade}" th:text="${m.gradeLabel}"></span>
+                        <span class="am-st" th:text="${m.statusLabel}"></span>
+                    </div>
+                    <div class="am-side">
+                        <div class="am-tag off">عرض</div>
+                        <span class="am-src" th:text="${m.offer['typeLabel']}"></span> <b>#<span th:text="${m.offer['id']}"></span></b>
+                        <div class="am-sum" th:text="${m.offer['summary']}"></div>
+                        <div class="am-who"><i class="bi bi-person-circle"></i> <span th:text="${m.offer['name']} ?: 'غير معروف'"></span> <span dir="ltr" class="am-ph" th:if="${m.offer['phone']}" th:text="${m.offer['phone']}"></span></div>
+                        <div class="am-btns">
+                            <a class="am-btn wa" th:if="${m.offer['wa']}" th:href="${m.offer['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
+                            <a class="am-btn" th:if="${m.offer['tel']}" th:href="${m.offer['tel']}"><i class="bi bi-telephone"></i></a>
+                            <a class="am-btn" th:if="${m.offer['url']}" th:href="${m.offer['url']}" target="_blank">فتح</a>
+                        </div>
+                    </div>
+                    <div class="am-mid"><i class="bi bi-arrow-left-right"></i></div>
+                    <div class="am-side">
+                        <div class="am-tag req">طلب</div>
+                        <span class="am-src" th:text="${m.request['typeLabel']}"></span> <b>#<span th:text="${m.request['id']}"></span></b>
+                        <div class="am-sum" th:text="${m.request['summary']}"></div>
+                        <div class="am-who"><i class="bi bi-person-circle"></i> <span th:text="${m.request['name']} ?: 'غير معروف'"></span> <span dir="ltr" class="am-ph" th:if="${m.request['phone']}" th:text="${m.request['phone']}"></span></div>
+                        <div class="am-btns">
+                            <a class="am-btn wa" th:if="${m.request['wa']}" th:href="${m.request['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
+                            <a class="am-btn" th:if="${m.request['tel']}" th:href="${m.request['tel']}"><i class="bi bi-telephone"></i></a>
+                            <a class="am-btn" th:if="${m.request['url']}" th:href="${m.request['url']}" target="_blank">فتح</a>
+                        </div>
+                    </div>
+                    <div class="am-foot">
+                        <div class="am-chips"><span class="am-chip" th:each="r : ${#strings.arraySplit(m.reasons, '،')}" th:text="${#strings.trim(r)}"></span></div>
+                        <div class="am-date" th:if="${m.created}" th:text="${m.created}"></div>
+                        <button type="button" class="btn btn-sm btn-gold" th:data-key="${m.key}" onclick="amOpen(this.dataset.key)">تفاصيل</button>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="d-flex justify-content-between align-items-center mt-3">
+                <span class="text-muted small">النتائج <b th:text="${total}"></b> · صفحة <span th:text="${page + 1}">1</span> من <span th:text="${pages}">1</span></span>
+                <div class="btn-group">
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${first} ? 'disabled' : ''" th:href="@{${'/vault/all-matches?' + qs + 'page=' + (page - 1)}}">السابق</a>
+                    <a class="btn btn-outline-secondary btn-sm" th:classappend="${last} ? 'disabled' : ''" th:href="@{${'/vault/all-matches?' + qs + 'page=' + (page + 1)}}">التالي</a>
+                </div>
+            </nav>
+        </div>
+    </div>
+</div>
+<style>
+.vx-chipb{border:1px solid #d9d4ea;background:#fff;color:#4b4568;border-radius:999px;padding:3px 12px;font-size:.82rem}
+.vx-chipb.on{background:var(--violet,#6d4aff);border-color:var(--violet,#6d4aff);color:#fff}
+.am-list{display:flex;flex-direction:column;gap:14px}
+.am{display:grid;grid-template-columns:96px 1fr 28px 1fr;gap:14px;align-items:start;background:#fff;border:1px solid #e8e6f0;border-radius:16px;padding:14px 16px;box-shadow:0 1px 3px rgba(30,20,60,.05);border-inline-start:5px solid #c9a24b}
+.am.exact{border-inline-start-color:#1f9d6b}.am.similar{border-inline-start-color:#e0a21b}
+.am-score{display:flex;flex-direction:column;align-items:center;gap:6px}
+.am-ring{--p:0;--c:#c9a24b;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),#eee8f6 0)}
+.am.exact .am-ring{--c:#1f9d6b}.am.similar .am-ring{--c:#e0a21b}
+.am-ring span{width:52px;height:52px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;color:#2b2540}
+.am-grade{font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 10px}
+.am-grade.exact{background:#d8f5e8;color:#117a50}.am-grade.similar{background:#fff0cc;color:#8a5a00}
+.am-st{font-size:.7rem;color:#6d6882}
+.am-tag{display:inline-block;font-size:.7rem;font-weight:800;border-radius:6px;padding:1px 8px;margin-bottom:4px}
+.am-tag.off{background:#e6f0ff;color:#2457b5}.am-tag.req{background:#fde8f0;color:#a3265c}
+.am-src{font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 10px;background:#f1edfa;color:#5b43a8}
+.am-sum{font-size:.9rem;color:#2b2540;margin:6px 0}
+.am-who{font-size:.84rem;font-weight:700;color:#2b2540}
+.am-ph{font-weight:400;color:#6d6882;margin-inline-start:6px}
+.am-btns{display:flex;gap:6px;margin-top:6px}
+.am-btn{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;font-weight:700;border-radius:10px;padding:4px 10px;text-decoration:none;border:1px solid #ddd8ea;color:#2b2540;background:#fff}
+.am-btn.wa{background:#1fa463;border-color:#1fa463;color:#fff}
+.am-mid{align-self:center;color:#9a95b0;font-size:1.2rem;text-align:center}
+.am-foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px dashed #e6e2f0;padding-top:10px}
+.am-chips{display:flex;flex-wrap:wrap;gap:5px;flex:1}
+.am-chip{font-size:.74rem;background:#f6f4fb;color:#5a5470;border-radius:8px;padding:2px 8px}
+.am-date{font-size:.76rem;color:#8a85a0}
+@media(max-width:820px){.am{grid-template-columns:1fr}.am-mid{display:none}}
+</style>
+<div id="amOv" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,16,40,.55);overflow:auto;padding:3vh 12px">
+  <div style="max-width:1080px;margin:0 auto;background:var(--bs-body-bg,#fff);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #eee">
+      <b>تفاصيل المطابقة</b>
+      <button type="button" id="amClose" class="btn btn-sm btn-outline-secondary">إغلاق ✕</button>
+    </div>
+    <div class="vx" id="amBody" style="padding:14px 16px"></div>
+  </div>
+</div>
+<script th:inline="javascript">
+(function () {
+  var base = /*[[@{/vault/all-matches/detail}]]*/ '/vault/all-matches/detail';
+  var openKey = /*[[${openKey}]]*/ null;
+  var ov = document.getElementById('amOv'), body = document.getElementById('amBody');
+  function hide() { ov.style.display = 'none'; document.body.style.overflow = ''; }
+  document.getElementById('amClose').addEventListener('click', hide);
+  ov.addEventListener('click', function (e) { if (e.target === ov) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  window.amOpen = function (key) {
+    body.innerHTML = '<div style="text-align:center;color:#888;padding:40px">جارٍ التحميل...</div>';
+    ov.style.display = 'block'; document.body.style.overflow = 'hidden';
+    fetch(base + '?key=' + encodeURIComponent(key), {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
+      .then(function (h) { body.innerHTML = h; })
+      .catch(function () { body.innerHTML = '<div class="alert alert-danger">تعذر التحميل</div>'; });
+  };
+  body.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || f.id !== 'amStatusForm') return;
+    e.preventDefault();
+    var msg = document.getElementById('amSaved');
+    fetch(f.action, {method: 'POST', body: new FormData(f), credentials: 'same-origin'})
+      .then(function (r) { if (!r.ok) throw 0; if (msg) { msg.textContent = 'تم الحفظ'; } setTimeout(function () { location.reload(); }, 600); })
+      .catch(function () { if (msg) msg.textContent = 'تعذر الحفظ'; });
+  });
+  var form = document.getElementById('amForm0');
+  document.querySelectorAll('[data-created]').forEach(function (b) {
+    b.addEventListener('click', function () { document.getElementById('amCreated').value = b.getAttribute('data-created'); form.submit(); });
+  });
+  if (openKey) window.amOpen(openKey);
+})();
+</script>
+</body>
+</html>

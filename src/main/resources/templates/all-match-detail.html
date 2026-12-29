@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="body">
+<style>
+.amd-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.amd-ring{--p:0;--c:#c9a24b;width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),#eee8f6 0)}
+.amd-ring.exact{--c:#1f9d6b}.amd-ring.similar{--c:#e0a21b}
+.amd-ring span{width:74px;height:74px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:1.5rem;color:#2b2540}
+.amd-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.amd-box{border:1px solid #e8e6f0;border-radius:14px;padding:12px 14px;background:#fff}
+.amd-box h6{margin:0 0 8px}
+.amd-box dl{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;margin:0;font-size:.86rem}
+.amd-box dt{color:#6d6882;font-weight:600}.amd-box dd{margin:0;white-space:pre-line}
+.amd-ct{margin-top:10px;background:#f6f4fb;border-radius:10px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:.86rem}
+.amd-bar{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;margin:6px 0;font-size:.84rem}
+.amd-track{height:10px;border-radius:99px;background:#eee8f6;overflow:hidden}
+.amd-fill{height:100%;border-radius:99px;background:#1f9d6b}.amd-fill.half{background:#e0a21b}.amd-fill.zero{background:#d9455f}
+.amd-btn{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;font-weight:700;border-radius:10px;padding:4px 10px;text-decoration:none;border:1px solid #ddd8ea;color:#2b2540;background:#fff}
+.amd-btn.wa{background:#1fa463;border-color:#1fa463;color:#fff}
+@media(max-width:760px){.amd-cols{grid-template-columns:1fr}}
+</style>
+<div th:if="${d == null}" class="alert alert-warning mb-0">هذه المطابقة لم تعد موجودة (تغيّرت بيانات أحد الطرفين).</div>
+<div th:if="${d != null}">
+  <div class="amd-head">
+    <div class="amd-ring" th:classappend="${d.grade}" th:style="'--p:' + ${d.score}"><span th:text="${d.score}"></span></div>
+    <div>
+      <h5 class="mb-1"><span th:text="${d.gradeLabel}"></span> · <span th:text="${d.score}"></span> من 100</h5>
+      <div class="small text-muted" th:text="${d.reasons}"></div>
+    </div>
+  </div>
+
+  <div class="amd-cols">
+    <div class="amd-box">
+      <h6><span class="badge-pill badge-tour">العرض</span> <span th:text="${d.offer['typeLabel']}"></span> #<span th:text="${d.offer['id']}"></span></h6>
+      <div class="small mb-2" th:text="${d.offer['summary']}"></div>
+      <dl><th:block th:each="f : ${d.offerFields}"><dt th:text="${f.l}"></dt><dd th:text="${f.v}"></dd></th:block></dl>
+      <div class="amd-ct">
+        <span><b th:text="${d.offer['name']} ?: 'غير معروف'"></b> <span dir="ltr" th:if="${d.offer['phone']}" th:text="${d.offer['phone']}"></span></span>
+        <span class="d-flex gap-2">
+          <a class="amd-btn wa" th:if="${d.offer['wa']}" th:href="${d.offer['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a class="amd-btn" th:if="${d.offer['tel']}" th:href="${d.offer['tel']}"><i class="bi bi-telephone"></i> اتصال</a>
+          <a class="amd-btn" th:if="${d.offer['url']}" th:href="${d.offer['url']}" target="_blank">فتح</a>
+        </span>
+      </div>
+    </div>
+    <div class="amd-box">
+      <h6><span class="badge-pill badge-sale">الطلب</span> <span th:text="${d.request['typeLabel']}"></span> #<span th:text="${d.request['id']}"></span></h6>
+      <div class="small mb-2" th:text="${d.request['summary']}"></div>
+      <dl><th:block th:each="f : ${d.requestFields}"><dt th:text="${f.l}"></dt><dd th:text="${f.v}"></dd></th:block></dl>
+      <div class="amd-ct">
+        <span><b th:text="${d.request['name']} ?: 'غير معروف'"></b> <span dir="ltr" th:if="${d.request['phone']}" th:text="${d.request['phone']}"></span></span>
+        <span class="d-flex gap-2">
+          <a class="amd-btn wa" th:if="${d.request['wa']}" th:href="${d.request['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> واتساب</a>
+          <a class="amd-btn" th:if="${d.request['tel']}" th:href="${d.request['tel']}"><i class="bi bi-telephone"></i> اتصال</a>
+          <a class="amd-btn" th:if="${d.request['url']}" th:href="${d.request['url']}" target="_blank">فتح</a>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="amd-box mt-3">
+    <h6>لماذا هذه الدرجة؟</h6>
+    <div class="amd-bar" th:each="p : ${d.parts}">
+      <span th:text="${p.label}"></span>
+      <div class="amd-track"><div class="amd-fill" th:classappend="${p.level}" th:style="'width:' + ${p.percent} + '%'"></div></div>
+      <span><b th:text="${p.got}"></b> / <span th:text="${p.max}"></span></span>
+      <span></span><span class="small text-muted" style="grid-column:2/4" th:text="${p.note}"></span>
+    </div>
+  </div>
+
+  <div class="amd-box mt-3">
+    <h6>متابعة المشرف</h6>
+    <form th:action="@{/vault/all-matches/status}" method="post" id="amStatusForm">
+      <input type="hidden" name="key" th:value="${d.key}">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label">الحالة</label>
+          <select name="status" class="form-select">
+            <option th:each="s : ${d.statuses}" th:value="${s.key}" th:text="${s.value}" th:selected="${s.key == d.status}"></option>
+          </select></div>
+        <div class="col-md-7"><label class="form-label">ملاحظة</label>
+          <input type="text" name="note" class="form-control" maxlength="500" th:value="${d.note}" placeholder="ماذا تم مع الطرفين؟"></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-gold w-100">حفظ</button></div>
+      </div>
+      <div class="small text-success mt-2" id="amSaved"></div>
+    </form>
+  </div>
+</div>
+</div>
+</body>
+</html>
