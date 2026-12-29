@@ -41,6 +41,7 @@ public class VaultMatchService {
     private static final String[] C_CATEGORY = {"category_id", "categoryid"};
     private static final String[] C_CITY = {"city_id", "city", "city_name"};
     private static final String[] C_DISTRICT = {"districts", "district", "district_id", "district_ids", "district_name"};
+    private static final String[] C_ROOMS = {"numberofrooms", "number_of_rooms", "rooms", "bedrooms", "bedroom", "room_count", "rooms_count"};
     private static final String[] C_AREA = {"area", "space", "size", "land_area"};
     private static final String[] C_AREA_MIN = {"area_min", "area_from", "min_area", "space_from", "from_area"};
     private static final String[] C_AREA_MAX = {"area_max", "area_to", "max_area", "space_to", "to_area"};
@@ -217,6 +218,29 @@ public class VaultMatchService {
         String contactName, contactPhone;
     }
 
+    private static final java.util.regex.Pattern ROOMS_A = java.util.regex.Pattern.compile("(\\d{1,2})\\s*(?:غرف|غرفة)\\s*(?:نوم|ماستر)");
+    private static final java.util.regex.Pattern ROOMS_B = java.util.regex.Pattern.compile("(?:عدد\\s*)?غرف\\s*(?:ال)?نوم\\s*[:：\\-]?\\s*(\\d{1,2})");
+
+    /** Bedrooms written in free text, e.g. "٣ غرف نوم" or "عدد غرف النوم: 6". Null when not found. */
+    static Integer roomsFromText(String t) {
+        if (t == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (char ch : t.toCharArray()) {
+            if (ch >= '\u0660' && ch <= '\u0669') b.append((char) ('0' + (ch - '\u0660')));
+            else if (ch >= '\u06F0' && ch <= '\u06F9') b.append((char) ('0' + (ch - '\u06F0')));
+            else b.append(ch);
+        }
+        String n = b.toString();
+        java.util.regex.Matcher m = ROOMS_A.matcher(n);
+        if (!m.find()) { m = ROOMS_B.matcher(n); if (!m.find()) return null; }
+        try {
+            int v = Integer.parseInt(m.group(1));
+            return v > 0 && v <= 30 ? v : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private String summarize(Spec s, Map<Long, String> categoryNames, Map<String, String> cityDisplay, Object rawCity) {
         List<String> parts = new ArrayList<>();
         if (s.categoryId != null && categoryNames.get(s.categoryId) != null) parts.add(categoryNames.get(s.categoryId));
@@ -227,6 +251,7 @@ public class VaultMatchService {
         if (area != null) parts.add(area);
         String price = rng(s.priceMin, s.priceMax, " ريال");
         if (price != null) parts.add(price);
+        if (s.rooms != null) parts.add(s.rooms + " غرف نوم");
         return String.join(" · ", parts);
     }
 
@@ -252,6 +277,8 @@ public class VaultMatchService {
         s.areaMax = dbl(pick(r, C_AREA_MAX));
         s.priceMin = dbl(pick(r, C_PRICE_MIN));
         s.priceMax = dbl(pick(r, C_PRICE_MAX));
+        Double rm = dbl(pick(r, C_ROOMS));
+        s.rooms = rm == null || rm <= 0 ? null : (int) Math.round(rm);
         if (s.areaMin == null && s.areaMax == null) { s.areaMin = a; s.areaMax = a; }
         if (s.priceMin == null && s.priceMax == null) { s.priceMin = p; s.priceMax = p; }
         return s;
@@ -788,6 +815,7 @@ public class VaultMatchService {
         s.userId = lng(r.get("user_id"));
         s.usage = usage(r.get("usage_type"));
         s.categoryGroup = s.categoryId == null ? null : groups.get(s.categoryId);
+        s.rooms = roomsFromText(str(r.get("notes")));
         return s;
     }
 
@@ -1105,6 +1133,7 @@ public class VaultMatchService {
         f.add(kv("المساحة", rng(sp.areaMin, sp.areaMax, " م²")));
         f.add(kv("السعر / الميزانية", rng(sp.priceMin, sp.priceMax, " ريال")));
         f.add(kv("الاستخدام", usageLabel(sp.usage)));
+        f.add(kv("غرف النوم", sp.rooms == null ? null : String.valueOf(sp.rooms)));
         Object notes = pick(x.row, new String[] {"notes", "description", "details", "note"});
         if (notes != null) f.add(kv("ملاحظات", cut(notes.toString(), 600)));
         return f;
@@ -1123,15 +1152,18 @@ public class VaultMatchService {
         reqs.addAll(c.vaultRequests);
         Map<String, List<Src>> byKey = new HashMap<>();
         for (Src q : reqs) {
-            if (q.spec.purpose == null || q.spec.city == null) continue;
-            byKey.computeIfAbsent(q.spec.purpose + "|" + q.spec.city, k -> new ArrayList<>()).add(q);
+            if (q.spec.city == null) continue;
+            byKey.computeIfAbsent((q.spec.purpose == null ? "*" : q.spec.purpose) + "|" + q.spec.city, k -> new ArrayList<>()).add(q);
         }
         Map<String, Map<String, Object>> infoCache = new HashMap<>();
         List<Map<String, Object>> out = new ArrayList<>();
         for (Src o : offers) {
             if (o.spec.purpose == null || o.spec.city == null) continue;
-            List<Src> pool = byKey.get(o.spec.purpose + "|" + o.spec.city);
-            if (pool == null) continue;
+            List<Src> pool = new ArrayList<>();
+            List<Src> exactPool = byKey.get(o.spec.purpose + "|" + o.spec.city), openPool = byKey.get("*|" + o.spec.city);
+            if (exactPool != null) pool.addAll(exactPool);
+            if (openPool != null) pool.addAll(openPool);
+            if (pool.isEmpty()) continue;
             for (Src q : pool) {
                 boolean bothVault = o.type.startsWith("vault_") && q.type.startsWith("vault_");
                 if (bothVault && o.spec.userId != null && o.spec.userId.equals(q.spec.userId)) continue;
@@ -1350,6 +1382,8 @@ public class VaultMatchService {
             s.areaMin = a; s.areaMax = a;
         }
         s.usage = usage(m.get("usage_type"));
+        Double rm = dbl(m.get("rooms"));
+        s.rooms = rm != null && rm > 0 ? (Integer) (int) Math.round(rm) : roomsFromText(str(m.get("notes")));
         return s;
     }
 
@@ -1654,7 +1688,7 @@ public class VaultMatchService {
         m.put("purpose", s.purpose == null ? null : ("sale".equals(s.purpose) ? "بيع" : "إيجار"));
         m.put("city", s.city);
         m.put("category", s.categoryId == null ? null : categoryNames.get(s.categoryId));
-        m.put("ok", s.purpose != null && s.city != null);
+        m.put("ok", s.city != null);
         return m;
     }
 
@@ -1662,7 +1696,7 @@ public class VaultMatchService {
 
     public static final String[][] SETTING_KEYS = {
         {"wCategory", "وزن نوع العقار", "30"}, {"wDistrict", "وزن الحي", "25"}, {"wPrice", "وزن السعر", "25"},
-        {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"},
+        {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"}, {"wRooms", "وزن عدد الغرف", "10"},
         {"exactMin", "حد «مطابق» (نقاط)", "85"}, {"similarMin", "حد «شبيه» (نقاط)", "65"},
         {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"},
         {"priceFloor", "أدنى سعر مقبول عند ذكر رقم واحد في الطلب (% من الرقم، 0 = إيقاف)", "70"},
@@ -1691,6 +1725,7 @@ public class VaultMatchService {
         c.wPrice = intOf(m.get("wPrice"), 25);
         c.wArea = intOf(m.get("wArea"), 15);
         c.wUsage = intOf(m.get("wUsage"), 5);
+        c.wRooms = intOf(m.get("wRooms"), 10);
         c.exactMin = intOf(m.get("exactMin"), 85);
         c.similarMin = intOf(m.get("similarMin"), 65);
         c.priceTol = intOf(m.get("priceTol"), 15);
@@ -1722,7 +1757,7 @@ public class VaultMatchService {
             if (n < 0 || n > 100) return "القيمة يجب أن تكون بين 0 و100: " + k[1];
             v.put(k[0], n);
         }
-        if (v.get("wCategory") + v.get("wDistrict") + v.get("wPrice") + v.get("wArea") + v.get("wUsage") <= 0) {
+        if (v.get("wCategory") + v.get("wDistrict") + v.get("wPrice") + v.get("wArea") + v.get("wUsage") + v.get("wRooms") <= 0) {
             return "مجموع الأوزان يجب أن يكون أكبر من صفر";
         }
         if (v.get("similarMin") > v.get("exactMin")) return "حد «شبيه» يجب ألا يتجاوز حد «مطابق»";

@@ -16,7 +16,7 @@ public final class VaultMatcher {
     private VaultMatcher() { }
 
     public static final class Config {
-        public int wCategory = 30, wDistrict = 25, wPrice = 25, wArea = 15, wUsage = 5;
+        public int wCategory = 30, wDistrict = 25, wPrice = 25, wArea = 15, wUsage = 5, wRooms = 10;
         public int exactMin = 85, similarMin = 65;
         public int priceTol = 15, areaTol = 15;   // percent
         /** When a request names a single number (a ceiling), offers below this % of it lose points. 0 turns it off. */
@@ -33,6 +33,7 @@ public final class VaultMatcher {
         public Double areaMin, areaMax, priceMin, priceMax;
         public String usage;                   // "res" | "com" | "mixed"
         public Long userId;
+        public Integer rooms;                  // bedrooms, when known
     }
 
     /** One weighted criterion in the breakdown shown on the match details page. */
@@ -63,13 +64,15 @@ public final class VaultMatcher {
     /** Returns null when the pair is not a match (essential mismatch or below the similar threshold). */
     public static Result score(Spec offer, Spec request, Config c) {
         if (offer.userId != null && offer.userId.equals(request.userId)) return null;
-        if (offer.purpose == null || request.purpose == null || !offer.purpose.equals(request.purpose)) return null;
+        // a request that left the purpose empty can meet any offer, but never as an exact match
+        boolean purposeOpen = request.purpose == null && offer.purpose != null;
+        if (!purposeOpen && (offer.purpose == null || request.purpose == null || !offer.purpose.equals(request.purpose))) return null;
         if (offer.city == null || request.city == null || !offer.city.equals(request.city)) return null;
 
         List<String> why = new ArrayList<>();
         List<Part> parts = new ArrayList<>();
         double got = 0;
-        int total = c.wCategory + c.wDistrict + c.wPrice + c.wArea + c.wUsage;
+        int total = c.wCategory + c.wDistrict + c.wPrice + c.wArea + c.wUsage + c.wRooms;
         if (total <= 0) return null;
 
         // category
@@ -108,7 +111,26 @@ public final class VaultMatcher {
         else { pu = 0; nu = "استخدام مختلف"; }
         got += pu; parts.add(new Part("الاستخدام", pu, c.wUsage, nu));
 
+        // rooms: the offer should have at least what the request asks for
+        if (c.wRooms > 0) {
+            double pr; String nr;
+            if (request.rooms == null) { pr = c.wRooms; nr = "الطلب لم يحدد عدد الغرف"; }
+            else if (offer.rooms == null) { pr = c.wRooms * 0.5; nr = "عدد غرف العقار غير معروف"; }
+            else if (offer.rooms >= request.rooms) { pr = c.wRooms; nr = "عدد الغرف مناسب (" + offer.rooms + " من " + request.rooms + ")"; why.add("عدد الغرف مناسب"); }
+            else if (request.rooms - offer.rooms == 1) { pr = c.wRooms * 0.5; nr = "غرفة أقل من المطلوب (" + offer.rooms + " مقابل " + request.rooms + ")"; why.add("غرفة أقل من المطلوب"); }
+            else { pr = 0; nr = "غرف أقل من المطلوب (" + offer.rooms + " مقابل " + request.rooms + ")"; why.add("غرف أقل من المطلوب"); }
+            got += pr; parts.add(new Part("عدد الغرف", pr, c.wRooms, nr));
+        }
+
         int score = (int) Math.round(got * 100.0 / total);
+        if (purposeOpen) {
+            why.add("الطلب لم يحدد الغرض (بيع/إيجار)");
+            if (score >= c.exactMin) score = Math.max(c.exactMin - 1, 0);
+        }
+        // "exact" means nothing failed: a criterion at zero caps the score below the exact threshold
+        for (Part pt : parts) {
+            if (pt.max > 0 && pt.got <= 0 && score >= c.exactMin) { score = Math.max(c.exactMin - 1, 0); break; }
+        }
         String grade = score >= c.exactMin ? "exact" : (score >= c.similarMin ? "similar" : null);
         return grade == null ? null : new Result(score, grade, why, parts);
     }
