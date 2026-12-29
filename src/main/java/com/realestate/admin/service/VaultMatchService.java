@@ -37,6 +37,35 @@ public class VaultMatchService {
         MSTATUS.put("dismissed", "مستبعدة");
     }
 
+    /** يختار أعمدة العقارات مع قصّ النصوص الطويلة وتجاهل الـ blob، لتفادي امتلاء الذاكرة. */
+    private volatile String estateCols;
+    private String estateSelect() {
+        String cols = estateCols;
+        if (cols == null) {
+            try {
+                StringBuilder sb = new StringBuilder();
+                for (Map<String, Object> c : jdbc.queryForList(
+                        "select column_name as c, data_type as t from information_schema.columns "
+                        + "where table_schema = database() and table_name = 'estates' order by ordinal_position")) {
+                    String name = String.valueOf(c.get("c")).replace("`", "");
+                    String t = String.valueOf(c.get("t")).toLowerCase();
+                    if (t.contains("blob") || t.contains("binary")) continue;
+                    if (sb.length() > 0) sb.append(", ");
+                    if (t.equals("text") || t.equals("mediumtext") || t.equals("longtext") || t.equals("json")) {
+                        sb.append("left(`").append(name).append("`, 1500) as `").append(name).append("`");
+                    } else {
+                        sb.append("`").append(name).append("`");
+                    }
+                }
+                cols = sb.length() == 0 ? "*" : sb.toString();
+            } catch (Exception e) {
+                cols = "*";
+            }
+            estateCols = cols;
+        }
+        return "select " + cols + " from estates";
+    }
+
     private static final String[] C_PURPOSE = {"advertisement_type", "advertisementtype", "purpose", "request_type", "type"};
     private static final String[] C_CATEGORY = {"category_id", "categoryid"};
     private static final String[] C_CITY = {"city_id", "city", "city_name"};
@@ -372,7 +401,7 @@ public class VaultMatchService {
 
             // estates and estate requests
             List<Cand> estates = new ArrayList<>();
-            for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+            for (Map<String, Object> raw : jdbc.queryForList(estateSelect())) {
                 Map<String, Object> r = lower(raw);
                 Cand c = new Cand();
                 c.type = "estate"; c.id = lng(r.get("id")) == null ? 0 : lng(r.get("id"));
@@ -837,7 +866,7 @@ public class VaultMatchService {
         mergeDistricts(req, lower(requestRow), requestDistricts(districts));
 
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+        for (Map<String, Object> raw : jdbc.queryForList(estateSelect())) {
             Map<String, Object> r = lower(raw);
             Spec es = specFrom(r, cities, districts, groups);
             Result res = VaultMatcher.score(es, req, cfg);
@@ -908,7 +937,7 @@ public class VaultMatchService {
         StringBuilder ph = new StringBuilder();
         List<Object> args = new ArrayList<>();
         if (estateIds != null) for (Long id : estateIds) { ph.append(ph.length() == 0 ? "?" : ",?"); args.add(id); }
-        String sql = estateIds == null ? "select * from estates" : "select * from estates where id in (" + ph + ")";
+        String sql = estateIds == null ? estateSelect() : estateSelect() + " where id in (" + ph + ")";
         for (Map<String, Object> raw : jdbc.queryForList(sql, args.toArray())) {
             Map<String, Object> r = lower(raw);
             Long id = lng(r.get("id"));
@@ -1399,7 +1428,7 @@ public class VaultMatchService {
         c.userNames = nameMap("select id as k, name as v from users");
         c.userPhones = nameMap("select id as k, phone as v from users");
         c.cfg = loadConfig();
-        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+        for (Map<String, Object> raw : jdbc.queryForList(estateSelect())) {
             Map<String, Object> r = lower(raw);
             Long id = lng(r.get("id"));
             if (id == null) continue;
@@ -1653,7 +1682,7 @@ public class VaultMatchService {
         Map<Long, String> groups = categoryGroups(categoryNames);
         Config cfg = loadConfig();
         List<Spec> estates = new ArrayList<>();
-        for (Map<String, Object> raw : jdbc.queryForList("select * from estates")) {
+        for (Map<String, Object> raw : jdbc.queryForList(estateSelect())) {
             estates.add(specFrom(lower(raw), cities, districts, groups));
         }
         for (Src v : loadVaultSources(cities, districts, groups, "offer")) estates.add(v.spec);
