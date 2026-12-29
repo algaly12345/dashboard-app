@@ -9,3 +9,4 @@ src/main/resources/firebase-service-account.json
 *.bak-*
 *.bak-*
 *.bak-*
+*.bak-*
