@@ -127,9 +127,10 @@ public final class VaultMatcher {
             why.add("الطلب لم يحدد الغرض (بيع/إيجار)");
             if (score >= c.exactMin) score = Math.max(c.exactMin - 1, 0);
         }
-        // "exact" means nothing failed: a criterion at zero caps the score below the exact threshold
+        // "exact" means 100% on every criterion: any criterion that is not fully met (other district,
+        // price/area only within tolerance, near category, unknown value ...) keeps the match "similar"
         for (Part pt : parts) {
-            if (pt.max > 0 && pt.got <= 0 && score >= c.exactMin) { score = Math.max(c.exactMin - 1, 0); break; }
+            if (pt.max > 0 && pt.got < pt.max && score >= c.exactMin) { score = Math.max(c.exactMin - 1, 0); break; }
         }
         String grade = score >= c.exactMin ? "exact" : (score >= c.similarMin ? "similar" : null);
         return grade == null ? null : new Result(score, grade, why, parts);

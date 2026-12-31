@@ -1725,11 +1725,9 @@ public class VaultMatchService {
 
     public static final String[][] SETTING_KEYS = {
         {"wCategory", "وزن نوع العقار", "30"}, {"wDistrict", "وزن الحي", "25"}, {"wPrice", "وزن السعر", "25"},
-        {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"}, {"wRooms", "وزن عدد الغرف", "10"},
-        {"exactMin", "حد «مطابق» (نقاط)", "85"}, {"similarMin", "حد «شبيه» (نقاط)", "65"},
-        {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"},
-        {"priceFloor", "أدنى سعر مقبول عند ذكر رقم واحد في الطلب (% من الرقم، 0 = إيقاف)", "70"},
-        {"areaFloor", "أدنى مساحة مقبولة عند ذكر رقم واحد في الطلب (% من الرقم، 0 = إيقاف)", "70"}
+        {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"},
+        {"similarMin", "أدنى درجة لظهور «شبيه» (من 100)", "65"},
+        {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"}
     };
 
     public Map<String, String> settingsValues() {
@@ -1754,13 +1752,13 @@ public class VaultMatchService {
         c.wPrice = intOf(m.get("wPrice"), 25);
         c.wArea = intOf(m.get("wArea"), 15);
         c.wUsage = intOf(m.get("wUsage"), 5);
-        c.wRooms = intOf(m.get("wRooms"), 10);
-        c.exactMin = intOf(m.get("exactMin"), 85);
+        c.wRooms = 10;      // ثابت، لم يعد إعدادًا
+        c.exactMin = 100;   // «مطابق» = 100% على كل المعايير
         c.similarMin = intOf(m.get("similarMin"), 65);
         c.priceTol = intOf(m.get("priceTol"), 15);
         c.areaTol = intOf(m.get("areaTol"), 15);
-        c.priceFloor = intOf(m.get("priceFloor"), 70);
-        c.areaFloor = intOf(m.get("areaFloor"), 70);
+        c.priceFloor = 70;  // ثابت
+        c.areaFloor = 70;   // ثابت
         return c;
     }
 
@@ -1786,10 +1784,10 @@ public class VaultMatchService {
             if (n < 0 || n > 100) return "القيمة يجب أن تكون بين 0 و100: " + k[1];
             v.put(k[0], n);
         }
-        if (v.get("wCategory") + v.get("wDistrict") + v.get("wPrice") + v.get("wArea") + v.get("wUsage") + v.get("wRooms") <= 0) {
+        if (v.get("wCategory") + v.get("wDistrict") + v.get("wPrice") + v.get("wArea") + v.get("wUsage") <= 0) {
             return "مجموع الأوزان يجب أن يكون أكبر من صفر";
         }
-        if (v.get("similarMin") > v.get("exactMin")) return "حد «شبيه» يجب ألا يتجاوز حد «مطابق»";
+        if (v.get("similarMin") >= 100) return "أدنى درجة لـ«شبيه» يجب أن تكون أقل من 100";
         try {
             jdbc.update("create table if not exists vault_match_settings (k varchar(40) not null primary key,"
                     + " v varchar(100) null) engine=InnoDB default charset=utf8mb4");
