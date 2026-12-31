@@ -151,7 +151,13 @@ public final class VaultMatcher {
             double rLo = pos(rMin) ? rMin : 0;
             if (!pos(rMin) && pos(rMax) && floorPct > 0) { rLo = rMax * floorPct / 100.0; floored = true; }
             double rHi = pos(rMax) ? rMax : Double.MAX_VALUE;
-            if (oLo <= rHi && rLo <= oHi) { pts = weight; note = label + " " + insideText; why.add(note); }
+            if (oLo <= rHi && rLo <= oHi && floored && oHi < rMax * (1 - tolPct / 100.0)) {
+                // the request named a single number: an offer far below it is only a partial match
+                pts = weight * 0.5;
+                note = label + " أقل من المطلوب بـ " + Math.round((rMax - oHi) / rMax * 100.0) + "%";
+                why.add(note);
+            }
+            else if (oLo <= rHi && rLo <= oHi) { pts = weight; note = label + " " + insideText; why.add(note); }
             else {
                 double pct; boolean above;
                 if (oLo > rHi) { pct = (oLo - rHi) / rHi * 100.0; above = true; }
