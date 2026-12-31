@@ -32,9 +32,6 @@
         <a th:if="${@accessService.can('vault.view')}" th:href="@{/vault/dashboard}" class="nav-link" th:classappend="${active == 'vault'} ? 'active' : ''">
             <i class="bi bi-journal-bookmark"></i><span th:text="'ذاكرة العقار'">Property Reports</span>
         </a>
-        <a th:if="${@accessService.can('matches.view')}" th:href="@{/vault/matches}" class="nav-link" th:classappend="${active == 'vault-matches'} ? 'active' : ''">
-            <i class="bi bi-diagram-3"></i><span th:text="'المطابقة الذكية'">Property Reports</span>
-        </a>
         <a th:if="${@accessService.can('matches.view')}" th:href="@{/vault/all-matches}" class="nav-link" th:classappend="${active == 'allmatches'} ? 'active' : ''">
             <i class="bi bi-diagram-3"></i><span th:text="'كل المطابقات'">Property Reports</span>
         </a>
