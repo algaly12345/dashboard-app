@@ -106,6 +106,12 @@ public class WaRecordService {
 
     // ------------------------------------------------------------------ schema
 
+    /** Spec columns that an admin edit in the matches list protects from being overwritten by the next sync. */
+    private static final java.util.Set<String> LOCAL_GUARD = new java.util.HashSet<>(java.util.Arrays.asList(
+            "deal", "category_id", "usage_type", "city_id", "city_name", "district", "extra_districts",
+            "price", "price_min", "price_max", "price_type", "area", "area_min", "area_max", "notes",
+            "is_complete", "missing_fields"));
+
     @PostConstruct
     public void ensureSchema() {
         try {
@@ -124,6 +130,9 @@ public class WaRecordService {
                 + " admin_status varchar(20) not null default 'new', admin_note text null, follow_up_at date null, updated_local datetime null,"
                 + " key idx_wa_deleted (deleted, record_type, deal), key idx_wa_created (src_created)"
                 + ") engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci");
+            Integer n = jdbc.queryForObject("select count(*) from information_schema.columns where table_schema = database()"
+                + " and table_name = 'wa_records' and column_name = 'local_edit'", Integer.class);
+            if (n == null || n == 0) jdbc.execute("alter table wa_records add column local_edit tinyint(1) not null default 0");
         } catch (RuntimeException e) {
             log.warn("wa_records schema check failed: {}", e.getMessage());
         }
@@ -352,7 +361,8 @@ public class WaRecordService {
             cols.append(c); ph.append('?');
             if (!c.equals("id")) {
                 if (upd.length() > 0) upd.append(',');
-                upd.append(c).append("=values(").append(c).append(')');
+                if (LOCAL_GUARD.contains(c)) upd.append(c).append("=if(local_edit=1,").append(c).append(",values(").append(c).append("))");
+                else upd.append(c).append("=values(").append(c).append(')');
             }
         }
         jdbc.update("insert into wa_records (" + cols + ") values (" + ph + ") on duplicate key update " + upd, v.values().toArray());

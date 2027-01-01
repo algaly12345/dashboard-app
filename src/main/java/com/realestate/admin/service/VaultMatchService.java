@@ -1514,6 +1514,10 @@ public class VaultMatchService {
     }
 
     private WaCtx waContext() {
+        return waContext(false);
+    }
+
+    private WaCtx waContext(boolean includeHidden) {
         WaCtx c = new WaCtx();
         c.cities = nameMap("select city_id as k, name_ar as v from cities_lite");
         c.districts = nameMap("select district_id as k, name_ar as v from districts_lite");
@@ -1558,6 +1562,14 @@ public class VaultMatchService {
             }
         } catch (RuntimeException ignored) {
             // wa_records not created yet
+        }
+        if (!includeHidden) {
+            java.util.Set<String> hidden = deletedKeys();
+            if (!hidden.isEmpty()) {
+                for (List<Src> l : java.util.Arrays.asList(c.estates, c.requests, c.waOffers, c.waRequests, c.vaultOffers, c.vaultRequests)) {
+                    l.removeIf(x -> hidden.contains(x.type + ":" + x.id));
+                }
+            }
         }
         return c;
     }
@@ -1969,5 +1981,500 @@ public class VaultMatchService {
         m.put("field", field);
         m.put("column", col == null ? "— غير موجود —" : col);
         return m;
+    }
+
+    // ------------------------------------------------------------------ hide (delete) and edit from the matches list
+
+    private static final Map<String, String> TYPE_LABELS = new LinkedHashMap<>();
+    static {
+        TYPE_LABELS.put("estate", "عقار منشور");
+        TYPE_LABELS.put("estate_request", "طلب في التطبيق");
+        TYPE_LABELS.put("wa_offer", "واتساب · عرض");
+        TYPE_LABELS.put("wa_request", "واتساب · طلب");
+        TYPE_LABELS.put("vault_offer", "ذاكرة عقار · عرض");
+        TYPE_LABELS.put("vault_request", "ذاكرة عقار · طلب");
+    }
+    private volatile boolean delReady;
+
+    private void ensureDeleted() {
+        if (delReady) return;
+        jdbc.execute("create table if not exists match_deleted (src_type varchar(20) not null, src_id bigint not null,"
+                + " note varchar(255) null, deleted_at datetime not null default current_timestamp,"
+                + " primary key (src_type, src_id)) default charset=utf8mb4");
+        delReady = true;
+    }
+
+    /** "type:id" of every item hidden from matching. */
+    private java.util.Set<String> deletedKeys() {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        try {
+            ensureDeleted();
+            for (Map<String, Object> r : jdbc.queryForList("select src_type, src_id from match_deleted")) {
+                s.add(r.get("src_type") + ":" + r.get("src_id"));
+            }
+        } catch (RuntimeException ignored) { }
+        return s;
+    }
+
+    public boolean hideItem(String type, long id, String note) {
+        if (!TYPE_LABELS.containsKey(type)) return false;
+        ensureDeleted();
+        jdbc.update("insert into match_deleted (src_type, src_id, note) values (?,?,?)"
+                + " on duplicate key update note = values(note), deleted_at = now()",
+                type, id, note == null || note.isBlank() ? null : cut(note.trim(), 255));
+        clearCaches();
+        return true;
+    }
+
+    public boolean restoreItem(String type, long id) {
+        ensureDeleted();
+        int n = jdbc.update("delete from match_deleted where src_type = ? and src_id = ?", type, id);
+        clearCaches();
+        return n > 0;
+    }
+
+    /** Hidden items, newest first, each with the same info block the match cards use (when the source still exists). */
+    public List<Map<String, Object>> deletedList() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        WaCtx c = null;
+        try { c = waContext(true); } catch (RuntimeException ignored) { }
+        Map<String, Src> byKey = new HashMap<>();
+        if (c != null) {
+            List<List<Src>> all = new ArrayList<>();
+            all.add(c.estates); all.add(c.requests); all.add(c.waOffers); all.add(c.waRequests);
+            all.add(c.vaultOffers); all.add(c.vaultRequests);
+            for (List<Src> l : all) for (Src x : l) byKey.put(x.type + ":" + x.id, x);
+        }
+        try {
+            ensureDeleted();
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "select src_type, src_id, note, deleted_at from match_deleted order by deleted_at desc")) {
+                String type = String.valueOf(r.get("src_type"));
+                long id = ((Number) r.get("src_id")).longValue();
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("type", type);
+                o.put("id", id);
+                o.put("typeLabel", TYPE_LABELS.getOrDefault(type, type));
+                o.put("note", str(r.get("note")));
+                o.put("at", dayOf(tsOf(r.get("deleted_at"))));
+                Src x = byKey.get(type + ":" + id);
+                o.put("info", x == null || c == null ? null
+                        : srcInfo(x, c, type.endsWith("offer") || "estate".equals(type)));
+                out.add(o);
+            }
+        } catch (RuntimeException ignored) { }
+        return out;
+    }
+
+    private static String idStr(Object o) {
+        if (o == null) return null;
+        String s = o.toString().trim().replaceAll("\\.0+$", "");
+        return s.isEmpty() ? null : s;
+    }
+
+    private static String numStr(Double v) {
+        if (v == null) return "";
+        return v == Math.rint(v) ? String.valueOf((long) v.doubleValue()) : String.valueOf(v);
+    }
+
+    /** Accepts Arabic-Indic digits and thousands separators; blank means empty; junk throws. */
+    private static Double pn(String s, String label) {
+        if (s == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (char ch : s.toCharArray()) {
+            if (ch >= '٠' && ch <= '٩') b.append((char) ('0' + (ch - '٠')));
+            else if (ch >= '۰' && ch <= '۹') b.append((char) ('0' + (ch - '۰')));
+            else if (ch == ',' || ch == '،' || Character.isWhitespace(ch)) continue;
+            else if (ch == '٫') b.append('.');
+            else b.append(ch);
+        }
+        String t = b.toString();
+        if (t.isEmpty()) return null;
+        try {
+            double v = Double.parseDouble(t);
+            if (v < 0 || Double.isNaN(v) || Double.isInfinite(v)) throw new NumberFormatException();
+            return v;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("قيمة غير صالحة: " + label);
+        }
+    }
+
+    private List<Map<String, Object>> optionList(String sql, Object... args) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        try {
+            for (Map<String, Object> r : jdbc.queryForList(sql, args)) {
+                if (r.get("id") == null || r.get("name") == null) continue;
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("id", idStr(r.get("id")));
+                o.put("name", r.get("name").toString());
+                out.add(o);
+            }
+        } catch (RuntimeException ignored) { }
+        return out;
+    }
+
+    public List<Map<String, Object>> districtOptions(String cityId) {
+        if (cityId == null || !numeric(cityId)) return new ArrayList<>();
+        return optionList("select district_id as id, name_ar as name from districts_lite where city_id = ? order by name_ar",
+                Long.valueOf(idStr(cityId)));
+    }
+
+    private String cityIdByName(String name, Map<String, String> cities) {
+        String n = VaultMatcher.norm(name);
+        if (n == null) return null;
+        for (Map.Entry<String, String> e : cities.entrySet()) {
+            if (n.equals(VaultMatcher.norm(e.getValue()))) return e.getKey();
+        }
+        return null;
+    }
+
+    /** Pivot table of an app request's districts: {requestColumn, districtColumn} or null. */
+    private String[] pivotCols() {
+        try {
+            String reqCol = null, distCol = null;
+            for (Map<String, Object> c : jdbc.queryForList(
+                    "select column_name as n from information_schema.columns where table_schema = database()"
+                  + " and table_name = 'estate_request_district'")) {
+                String n = String.valueOf(c.get("n"));
+                String l = n.toLowerCase(Locale.ROOT);
+                if (l.contains("request") && reqCol == null) reqCol = n;
+                else if (l.contains("district") && distCol == null) distCol = n;
+            }
+            return reqCol == null || distCol == null ? null : new String[] {reqCol, distCol};
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private List<String> requestDistrictIds(long id) {
+        List<String> out = new ArrayList<>();
+        String[] p = pivotCols();
+        if (p == null) return out;
+        try {
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "select `" + p[1] + "` as d from estate_request_district where `" + p[0] + "` = ?", id)) {
+                String d = idStr(r.get("d"));
+                if (d != null) out.add(d);
+            }
+        } catch (RuntimeException ignored) { }
+        return out;
+    }
+
+    /** Actual column names of estate_requests for each logical field (only those that exist). */
+    private Map<String, String> requestColumns() {
+        Map<String, String> have = new HashMap<>();
+        try {
+            for (Map<String, Object> c : jdbc.queryForList(
+                    "select column_name as n from information_schema.columns where table_schema = database()"
+                  + " and table_name = 'estate_requests'")) {
+                String n = String.valueOf(c.get("n"));
+                have.put(n.toLowerCase(Locale.ROOT), n);
+            }
+        } catch (RuntimeException ignored) { }
+        Map<String, String> m = new LinkedHashMap<>();
+        String[][] want = {
+            {"purpose", "advertisement_type", "advertisementtype", "purpose", "request_type"},
+            {"category", "category_id", "categoryid"},
+            {"city", "city_id", "city", "city_name"},
+            {"usage", "usage_type", "usage", "property_usage", "use_type"},
+            {"areaMin", "area_min", "area_from", "min_area"},
+            {"areaMax", "area_max", "area_to", "max_area"},
+            {"area", "area", "space", "size", "land_area"},
+            {"priceMin", "price_min", "price_from", "min_price", "budget_min"},
+            {"priceMax", "price_max", "price_to", "max_price", "budget_max"},
+            {"price", "price", "total_price"},
+            {"notes", "notes", "note", "description", "details", "comment"}
+        };
+        for (String[] w : want) {
+            for (int i = 1; i < w.length; i++) {
+                if (have.containsKey(w[i])) { m.put(w[0], have.get(w[i])); break; }
+            }
+        }
+        if (have.containsKey("updated_at")) m.put("updatedAt", have.get("updated_at"));
+        return m;
+    }
+
+    /** The value the database already uses for a normalised choice (e.g. how "sale" is written), or the fallback. */
+    private String vocab(String table, String col, java.util.function.Function<String, String> norm, String target, String fallback) {
+        try {
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "select distinct `" + col + "` as v from `" + table + "` where `" + col + "` is not null limit 200")) {
+                String v = str(r.get("v"));
+                if (v != null && target.equals(norm.apply(v))) return v;
+            }
+        } catch (RuntimeException ignored) { }
+        return fallback;
+    }
+
+    private static String vaultUsage(String u) {
+        return "res".equals(u) ? "residential" : "com".equals(u) ? "commercial" : "mixed".equals(u) ? "residential_commercial" : null;
+    }
+
+    private static String usageFallback(String u) {
+        return vaultUsage(u);
+    }
+
+    /** Data for the edit form of one source item; null when it no longer exists. */
+    public Map<String, Object> editModel(String type, long id) {
+        if (!TYPE_LABELS.containsKey(type)) return null;
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("type", type);
+        d.put("id", id);
+        d.put("typeLabel", TYPE_LABELS.get(type));
+        if ("estate".equals(type)) {
+            d.put("estateUrl", "/estates/" + id + "/edit");
+            return d;
+        }
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        Map<Long, String> catNames = new HashMap<>();
+        for (Map.Entry<String, String> e : nameMap("select id as k, coalesce(name_ar, name) as v from categories").entrySet()) {
+            catNames.put(Long.valueOf(e.getKey()), e.getValue());
+        }
+        Map<Long, String> groups = categoryGroups(catNames);
+        Map<String, Object> r;
+        Spec s;
+        String cityId;
+        List<String> tokens = new ArrayList<>();
+        String notes;
+        boolean hasNotes = true;
+        switch (type) {
+            case "vault_offer": case "vault_request": {
+                List<Map<String, Object>> rows = jdbc.queryForList("select * from vault_items where id = ?", id);
+                if (rows.isEmpty()) return null;
+                r = lower(rows.get(0));
+                s = vaultSpec(r, cities, districts, groups);
+                cityId = idStr(r.get("city_id"));
+                if (r.get("district_ids") != null) {
+                    for (String t : r.get("district_ids").toString().split("[,،;|\\[\\]\"]+")) if (!t.trim().isEmpty()) tokens.add(t.trim());
+                }
+                notes = str(r.get("notes"));
+                break;
+            }
+            case "wa_offer": case "wa_request": {
+                List<Map<String, Object>> rows = jdbc.queryForList("select * from wa_records where id = ?", id);
+                if (rows.isEmpty()) return null;
+                r = lower(rows.get(0));
+                s = waSpec(r, cities, groups);
+                cityId = idStr(r.get("city_id"));
+                if (cityId == null) cityId = cityIdByName(str(r.get("city_name")), cities);
+                String dd = str(r.get("district"));
+                if (dd != null) tokens.add(dd);
+                String ex = str(r.get("extra_districts"));
+                if (ex != null) for (String t : ex.split("[,،;|]+")) if (!t.trim().isEmpty()) tokens.add(t.trim());
+                notes = str(r.get("notes"));
+                break;
+            }
+            default: {
+                List<Map<String, Object>> rows = jdbc.queryForList("select * from estate_requests where id = ?", id);
+                if (rows.isEmpty()) return null;
+                r = lower(rows.get(0));
+                s = specFrom(r, cities, districts, groups);
+                Object cv = pick(r, C_CITY);
+                cityId = cv == null ? null : (numeric(cv.toString()) ? idStr(cv) : cityIdByName(cv.toString(), cities));
+                tokens.addAll(requestDistrictIds(id));
+                Map<String, String> rc = requestColumns();
+                hasNotes = rc.containsKey("notes");
+                notes = hasNotes ? str(r.get(rc.get("notes").toLowerCase(Locale.ROOT))) : null;
+            }
+        }
+        List<Map<String, Object>> distOpts = districtOptions(cityId);
+        Map<String, String> nameToId = new HashMap<>();
+        for (Map<String, Object> o : distOpts) nameToId.put(VaultMatcher.norm(String.valueOf(o.get("name"))), String.valueOf(o.get("id")));
+        java.util.Set<String> selected = new java.util.LinkedHashSet<>();
+        List<String> unmatched = new ArrayList<>();
+        for (String t : tokens) {
+            if (numeric(t)) selected.add(idStr(t));
+            else {
+                String did = nameToId.get(VaultMatcher.norm(t));
+                if (did != null) selected.add(did); else unmatched.add(t);
+            }
+        }
+        d.put("purpose", s.purpose == null ? "" : s.purpose);
+        d.put("usage", s.usage == null ? "" : s.usage);
+        d.put("categoryId", s.categoryId == null ? "" : String.valueOf(s.categoryId));
+        d.put("cityId", cityId == null ? "" : cityId);
+        d.put("areaMin", numStr(s.areaMin));
+        d.put("areaMax", numStr(s.areaMax));
+        d.put("priceMin", numStr(s.priceMin));
+        d.put("priceMax", numStr(s.priceMax));
+        d.put("notes", notes == null ? "" : notes);
+        d.put("hasNotes", hasNotes);
+        d.put("selected", selected);
+        d.put("unmatched", String.join("، ", unmatched));
+        d.put("districts", distOpts);
+        d.put("categories", optionList("select id as id, coalesce(name_ar, name) as name from categories order by 2"));
+        d.put("cities", optionList("select city_id as id, name_ar as name from cities_lite order by name_ar"));
+        return d;
+    }
+
+    private void ensureWaEditColumn() {
+        try {
+            Integer n = jdbc.queryForObject("select count(*) from information_schema.columns where table_schema = database()"
+                    + " and table_name = 'wa_records' and column_name = 'local_edit'", Integer.class);
+            if (n == null || n == 0) jdbc.execute("alter table wa_records add column local_edit tinyint(1) not null default 0");
+        } catch (RuntimeException ignored) { }
+    }
+
+    /** Saves an admin edit to the source item. Returns null when saved, or an Arabic error message. */
+    public String saveEdit(String type, long id, Map<String, String> f, List<String> districtIds) {
+        if (!TYPE_LABELS.containsKey(type) || "estate".equals(type)) return "نوع غير مدعوم";
+        String purposeV = blankToNull(f.get("purpose")), usageV = blankToNull(f.get("usage"));
+        if (purposeV != null && !"sale".equals(purposeV) && !"rent".equals(purposeV)) return "الغرض غير صالح";
+        if (usageV != null && !"res".equals(usageV) && !"com".equals(usageV) && !"mixed".equals(usageV)) return "الاستخدام غير صالح";
+        String cat = blankToNull(f.get("category")), city = blankToNull(f.get("city"));
+        if ((cat != null && !numeric(cat)) || (city != null && !numeric(city))) return "نوع العقار أو المدينة غير صالحة";
+        Double aMin, aMax, pMin, pMax;
+        try {
+            aMin = pn(f.get("areaMin"), "المساحة من"); aMax = pn(f.get("areaMax"), "المساحة إلى");
+            pMin = pn(f.get("priceMin"), "السعر من"); pMax = pn(f.get("priceMax"), "السعر إلى");
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+        if (aMin != null && aMax != null && aMin > aMax) { Double t = aMin; aMin = aMax; aMax = t; }
+        if (pMin != null && pMax != null && pMin > pMax) { Double t = pMin; pMin = pMax; pMax = t; }
+        String notes = f.get("notes") == null ? null : cut(f.get("notes").trim(), 4000);
+        if (notes != null && notes.isEmpty()) notes = null;
+        List<String> dist = new ArrayList<>();
+        if (districtIds != null) for (String x : districtIds) if (x != null && numeric(x.trim()) && dist.size() < 60) dist.add(idStr(x));
+        Long catId = cat == null ? null : Long.valueOf(idStr(cat));
+        Long cityId = city == null ? null : Long.valueOf(idStr(city));
+        try {
+            switch (type) {
+                case "vault_offer": case "vault_request": return saveVault(id, purposeV, usageV, catId, cityId, dist, aMin, aMax, pMin, pMax, notes);
+                case "wa_offer": case "wa_request": return saveWa(id, purposeV, usageV, catId, cityId, dist, aMin, aMax, pMin, pMax, notes);
+                default: return saveAppRequest(id, purposeV, usageV, catId, cityId, dist, aMin, aMax, pMin, pMax, notes);
+            }
+        } finally {
+            clearCaches();
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+
+    private String saveVault(long id, String purpose, String usage, Long cat, Long city, List<String> dist,
+                             Double aMin, Double aMax, Double pMin, Double pMax, String notes) {
+        List<Map<String, Object>> cur = jdbc.queryForList("select district_ids from vault_items where id = ?", id);
+        if (cur.isEmpty()) return "العنصر غير موجود";
+        boolean quoted = cur.get(0).get("district_ids") != null && cur.get(0).get("district_ids").toString().contains("\"");
+        StringBuilder js = new StringBuilder("[");
+        for (int i = 0; i < dist.size(); i++) {
+            if (i > 0) js.append(',');
+            js.append(quoted ? "\"" + dist.get(i) + "\"" : dist.get(i));
+        }
+        js.append(']');
+        Object region = null;
+        if (city != null) {
+            try {
+                List<Map<String, Object>> rg = jdbc.queryForList("select region_id from cities_lite where city_id = ?", city);
+                if (!rg.isEmpty()) region = rg.get(0).get("region_id");
+            } catch (RuntimeException ignored) { }
+        }
+        jdbc.update("update vault_items set purpose = ?, usage_type = ?, category_id = ?, city_id = ?,"
+                + " region_id = coalesce(?, region_id), district_ids = ?, area_min = ?, area_max = ?,"
+                + " price_min = ?, price_max = ?, notes = ?, updated_at = now() where id = ?",
+                purpose, vaultUsage(usage), cat, city, region, js.toString(), aMin, aMax, pMin, pMax, notes, id);
+        return null;
+    }
+
+    private String saveWa(long id, String purpose, String usage, Long cat, Long city, List<String> dist,
+                          Double aMin, Double aMax, Double pMin, Double pMax, String notes) {
+        ensureWaEditColumn();
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        Map<String, String> districts = nameMap("select district_id as k, name_ar as v from districts_lite");
+        String deal = purpose == null ? null : vocab("wa_records", "deal", VaultMatchService::purpose, purpose, purpose);
+        String usageRaw = usage == null ? null : vocab("wa_records", "usage_type", VaultMatchService::usage, usage, usageFallback(usage));
+        String cityName = city == null ? null : cities.get(String.valueOf(city));
+        List<String> names = new ArrayList<>();
+        for (String x : dist) if (districts.get(x) != null) names.add(districts.get(x));
+        String first = names.isEmpty() ? null : names.get(0);
+        String extra = names.size() > 1 ? String.join("، ", names.subList(1, names.size())) : null;
+        List<String> missing = new ArrayList<>();
+        if (deal == null) missing.add("الغرض");
+        if (cat == null) missing.add("نوع العقار");
+        if (city == null) missing.add("المدينة");
+        if ((pMin == null || pMin <= 0) && (pMax == null || pMax <= 0)) missing.add("السعر");
+        int n = jdbc.update("update wa_records set deal = ?, category_id = ?, usage_type = ?, city_id = ?, city_name = ?,"
+                + " district = ?, extra_districts = ?, price = null, price_min = ?, price_max = ?, price_type = 'total',"
+                + " area = null, area_min = ?, area_max = ?, notes = ?, is_complete = ?, missing_fields = ?,"
+                + " local_edit = 1, updated_local = now() where id = ?",
+                deal, cat, usageRaw, city == null ? null : (Object) city.intValue(), cityName, first, extra,
+                pMin, pMax, aMin, aMax, notes, missing.isEmpty() ? 1 : 0,
+                missing.isEmpty() ? null : String.join("، ", missing), id);
+        return n > 0 ? null : "العنصر غير موجود";
+    }
+
+    private String saveAppRequest(long id, String purpose, String usage, Long cat, Long city, List<String> dist,
+                                  Double aMin, Double aMax, Double pMin, Double pMax, String notes) {
+        if (jdbc.queryForList("select id from estate_requests where id = ?", id).isEmpty()) return "العنصر غير موجود";
+        Map<String, String> rc = requestColumns();
+        StringBuilder set = new StringBuilder();
+        List<Object> args = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        Map<String, String> cities = nameMap("select city_id as k, name_ar as v from cities_lite");
+        // purpose and usage are written the way the table already writes them
+        if (rc.containsKey("purpose")) {
+            String v = purpose == null ? null : vocab("estate_requests", rc.get("purpose"), VaultMatchService::purpose, purpose,
+                    vocab("estates", "advertisement_type", VaultMatchService::purpose, purpose, purpose));
+            addSet(set, args, rc.get("purpose"), v);
+        } else if (purpose != null) skipped.add("الغرض");
+        if (rc.containsKey("usage")) {
+            String v = usage == null ? null : vocab("estate_requests", rc.get("usage"), VaultMatchService::usage, usage, usageFallback(usage));
+            addSet(set, args, rc.get("usage"), v);
+        } else if (usage != null) skipped.add("الاستخدام");
+        if (rc.containsKey("category")) addSet(set, args, rc.get("category"), cat);
+        else if (cat != null) skipped.add("نوع العقار");
+        if (rc.containsKey("city")) {
+            String col = rc.get("city");
+            boolean byId = col.toLowerCase(Locale.ROOT).contains("id");
+            addSet(set, args, col, city == null ? null : (byId ? (Object) city : cities.get(String.valueOf(city))));
+        } else if (city != null) skipped.add("المدينة");
+        if (rc.containsKey("areaMin") && rc.containsKey("areaMax")) {
+            addSet(set, args, rc.get("areaMin"), aMin);
+            addSet(set, args, rc.get("areaMax"), aMax);
+            if (rc.containsKey("area")) addSet(set, args, rc.get("area"), null);
+        } else if (rc.containsKey("area")) {
+            addSet(set, args, rc.get("area"), aMax != null ? aMax : aMin);
+        } else if (aMin != null || aMax != null) skipped.add("المساحة");
+        if (rc.containsKey("priceMin") && rc.containsKey("priceMax")) {
+            addSet(set, args, rc.get("priceMin"), pMin);
+            addSet(set, args, rc.get("priceMax"), pMax);
+            if (rc.containsKey("price")) addSet(set, args, rc.get("price"), null);
+        } else if (rc.containsKey("price")) {
+            addSet(set, args, rc.get("price"), pMax != null ? pMax : pMin);
+        } else if (pMin != null || pMax != null) skipped.add("السعر");
+        if (rc.containsKey("notes")) addSet(set, args, rc.get("notes"), notes);
+        if (rc.containsKey("updatedAt")) set.append(set.length() > 0 ? ", " : "").append('`').append(rc.get("updatedAt")).append("` = now()");
+        if (set.length() > 0) {
+            args.add(id);
+            jdbc.update("update estate_requests set " + set + " where id = ?", args.toArray());
+        }
+        String[] p = pivotCols();
+        if (p != null) {
+            List<String> before = requestDistrictIds(id);
+            try {
+                jdbc.update("delete from estate_request_district where `" + p[0] + "` = ?", id);
+                for (String x : dist) {
+                    jdbc.update("insert into estate_request_district (`" + p[0] + "`, `" + p[1] + "`) values (?, ?)", id, Long.valueOf(x));
+                }
+            } catch (RuntimeException e) {
+                try {
+                    jdbc.update("delete from estate_request_district where `" + p[0] + "` = ?", id);
+                    for (String x : before) {
+                        jdbc.update("insert into estate_request_district (`" + p[0] + "`, `" + p[1] + "`) values (?, ?)", id, Long.valueOf(x));
+                    }
+                } catch (RuntimeException ignored) { }
+                return "تعذر حفظ الأحياء: " + cut(String.valueOf(e.getMessage()), 160);
+            }
+        } else if (!dist.isEmpty()) skipped.add("الأحياء");
+        return skipped.isEmpty() ? null : "تم الحفظ، لكن لم تُحفظ هذه الحقول (لا يوجد عمود لها في جدول الطلبات): " + String.join("، ", skipped);
+    }
+
+    private static void addSet(StringBuilder set, List<Object> args, String col, Object v) {
+        if (set.length() > 0) set.append(", ");
+        set.append('`').append(col).append("` = ?");
+        args.add(v);
     }
 }

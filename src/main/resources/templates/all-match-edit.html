@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="body">
+<div th:if="${e == null}" class="alert alert-warning">العنصر غير موجود (ربما حُذف من مصدره).</div>
+<div th:if="${e != null and e['estateUrl'] != null}">
+    <h5 class="mb-2">تعديل <span th:text="${e['typeLabel']}"></span> #<span th:text="${e['id']}"></span></h5>
+    <p class="text-muted">العقارات المنشورة تُعدَّل من صفحة التعديل الخاصة بها، وبعد الحفظ تتحدّث المطابقات تلقائيًا.</p>
+    <a class="btn btn-primary" th:href="${e['estateUrl']}" target="_blank">فتح صفحة تعديل العقار</a>
+</div>
+<form id="amEditForm" th:if="${e != null and e['estateUrl'] == null}" th:action="@{/vault/all-matches/edit}" method="post" dir="rtl">
+    <h5 class="mb-3">تعديل <span th:text="${e['typeLabel']}"></span> #<span th:text="${e['id']}"></span></h5>
+    <input type="hidden" name="type" th:value="${e['type']}">
+    <input type="hidden" name="srcId" th:value="${e['id']}">
+    <div class="row g-2">
+        <div class="col-6 col-md-3">
+            <label class="form-label small">الغرض</label>
+            <select class="form-select" name="purpose">
+                <option value="">— غير محدد —</option>
+                <option value="sale" th:selected="${e['purpose'] == 'sale'}">بيع</option>
+                <option value="rent" th:selected="${e['purpose'] == 'rent'}">إيجار</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small">الاستخدام</label>
+            <select class="form-select" name="usage">
+                <option value="">— غير محدد —</option>
+                <option value="res" th:selected="${e['usage'] == 'res'}">سكني</option>
+                <option value="com" th:selected="${e['usage'] == 'com'}">تجاري</option>
+                <option value="mixed" th:selected="${e['usage'] == 'mixed'}">سكني تجاري</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label small">نوع العقار</label>
+            <select class="form-select" name="category">
+                <option value="">— غير محدد —</option>
+                <option th:each="o : ${e['categories']}" th:value="${o['id']}" th:text="${o['name']}" th:selected="${o['id'] == e['categoryId']}"></option>
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label small">المدينة</label>
+            <select class="form-select" name="city">
+                <option value="">— غير محدد —</option>
+                <option th:each="o : ${e['cities']}" th:value="${o['id']}" th:text="${o['name']}" th:selected="${o['id'] == e['cityId']}"></option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3"><label class="form-label small">المساحة من (م²)</label><input class="form-control" name="areaMin" th:value="${e['areaMin']}" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label small">المساحة إلى (م²)</label><input class="form-control" name="areaMax" th:value="${e['areaMax']}" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label small">السعر من (ريال)</label><input class="form-control" name="priceMin" th:value="${e['priceMin']}" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label small">السعر إلى (ريال)</label><input class="form-control" name="priceMax" th:value="${e['priceMax']}" inputmode="decimal"></div>
+        <div class="col-12">
+            <label class="form-label small">الأحياء <span class="text-muted">(تتغير قائمتها عند تغيير المدينة)</span></label>
+            <div id="amEditDist" style="max-height:170px;overflow:auto;border:1px solid #e3e0ee;border-radius:10px;padding:8px">
+                <span th:if="${#lists.isEmpty(e['districts'])}" class="text-muted small">اختر مدينة لعرض أحيائها</span>
+                <label class="am-dist" th:each="o : ${e['districts']}">
+                    <input type="checkbox" name="districts" th:value="${o['id']}" th:checked="${e['selected'].contains(o['id'])}"> <span th:text="${o['name']}"></span>
+                </label>
+            </div>
+            <div th:if="${e['unmatched'] != ''}" class="small text-warning mt-1">أحياء مسجّلة كنص ولم تُطابق القائمة: <span th:text="${e['unmatched']}"></span> — عند الحفظ تُستبدل بالمحدد أعلاه.</div>
+        </div>
+        <div class="col-12" th:if="${e['hasNotes']}">
+            <label class="form-label small">ملاحظات</label>
+            <textarea class="form-control" name="notes" rows="2" th:text="${e['notes']}"></textarea>
+        </div>
+    </div>
+    <div class="d-flex align-items-center gap-3 mt-3">
+        <button class="btn btn-primary" type="submit">حفظ التعديل</button>
+        <span id="amEditMsg" class="small text-muted"></span>
+    </div>
+    <div class="small text-muted mt-2">بعد الحفظ تُعاد المطابقة تلقائيًا. عناصر الواتساب المعدّلة يدويًا لا تُستبدل بياناتها في المزامنة التالية.</div>
+</form>
+</div>
+</body>
+</html>

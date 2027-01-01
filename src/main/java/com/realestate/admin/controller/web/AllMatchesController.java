@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.http.ResponseEntity;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -79,5 +81,62 @@ public class AllMatchesController {
                                          @RequestParam(value = "offerSt", required = false) String offerSt,
                                          @RequestParam(value = "requestSt", required = false) String requestSt) {
         return matches.setPairStatus(key, status, note, offerSt, requestSt) ? ResponseEntity.ok("ok") : ResponseEntity.badRequest().body("bad");
+    }
+
+    @GetMapping("/edit")
+    public String editForm(@RequestParam("type") String type, @RequestParam("id") long id, Model model) {
+        Map<String, Object> e = null;
+        try {
+            e = matches.editModel(type, id);
+        } catch (RuntimeException ex) {
+            e = null;
+        }
+        model.addAttribute("e", e);
+        return "all-match-edit :: body";
+    }
+
+    @GetMapping("/districts")
+    @ResponseBody
+    public List<Map<String, Object>> districts(@RequestParam("cityId") String cityId) {
+        return matches.districtOptions(cityId);
+    }
+
+    @PostMapping("/edit")
+    @ResponseBody
+    public ResponseEntity<String> edit(@RequestParam Map<String, String> params,
+                                       @RequestParam(value = "districts", required = false) List<String> districts) {
+        long id;
+        try {
+            id = Long.parseLong(params.getOrDefault("srcId", ""));
+        } catch (NumberFormatException ex) {
+            return ResponseEntity.badRequest().body("رقم غير صالح");
+        }
+        try {
+            String err = matches.saveEdit(params.getOrDefault("type", ""), id, params, districts);
+            return err == null ? ResponseEntity.ok("ok")
+                    : err.startsWith("تم الحفظ") ? ResponseEntity.ok(err) : ResponseEntity.badRequest().body(err);
+        } catch (RuntimeException ex) {
+            return ResponseEntity.badRequest().body("تعذر الحفظ: " + ex.getMessage());
+        }
+    }
+
+    @PostMapping("/hide")
+    public String hide(@RequestParam("type") String type, @RequestParam("srcId") long id,
+                       @RequestParam(value = "note", required = false) String note, RedirectAttributes ra) {
+        boolean ok = matches.hideItem(type, id, note);
+        ra.addFlashAttribute(ok ? "flash" : "error", ok ? "تم النقل إلى المحذوفات" : "تعذر الحذف");
+        return "redirect:/vault/all-matches";
+    }
+
+    @PostMapping("/restore")
+    public String restore(@RequestParam("type") String type, @RequestParam("srcId") long id) {
+        matches.restoreItem(type, id);
+        return "redirect:/vault/all-matches/deleted";
+    }
+
+    @GetMapping("/deleted")
+    public String deleted(Model model) {
+        model.addAttribute("items", matches.deletedList());
+        return "all-matches-deleted";
     }
 }

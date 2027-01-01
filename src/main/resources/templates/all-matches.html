@@ -17,10 +17,14 @@
                     <h1 class="vx-title">كل المطابقات</h1>
                     <div class="vx-sub">عروض وطلبات من: العقارات المنشورة، طلبات التطبيق، سجلات الواتساب، وذاكرة العقار — في قائمة واحدة</div>
                 </div>
-                <a class="btn btn-outline-secondary" th:href="@{/vault/matches}">صندوق ذاكرة العقار</a>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-outline-secondary" th:href="@{/vault/all-matches/deleted}"><i class="bi bi-trash"></i> المحذوفات</a>
+                    <a class="btn btn-outline-secondary" th:href="@{/vault/matches}">صندوق ذاكرة العقار</a>
+                </div>
             </div>
 
             <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
+            <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
 
             <div class="row g-3 mb-3">
                 <div class="col-6 col-xl-3"><div class="card kpi-card"><div class="kpi-icon violet"><i class="bi bi-diagram-3"></i></div><div class="kpi-label">كل المطابقات</div><div class="kpi-value" th:text="${k.all}">0</div></div></div>
@@ -98,6 +102,8 @@
                             <a class="am-btn wa" th:if="${m.offer['wa']}" th:href="${m.offer['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
                             <a class="am-btn" th:if="${m.offer['tel']}" th:href="${m.offer['tel']}"><i class="bi bi-telephone"></i></a>
                             <a class="am-btn" th:if="${m.offer['url']}" th:href="${m.offer['url']}" target="_blank">فتح</a>
+                            <button type="button" class="am-btn am-edit" th:attr="data-type=${m.offer['type']},data-id=${m.offer['id']}"><i class="bi bi-pencil"></i> تعديل</button>
+                            <button type="button" class="am-btn am-del" th:attr="data-type=${m.offer['type']},data-id=${m.offer['id']}"><i class="bi bi-trash"></i> حذف</button>
                         </div>
                     </div>
                     <div class="am-mid"><i class="bi bi-arrow-left-right"></i></div>
@@ -110,6 +116,8 @@
                             <a class="am-btn wa" th:if="${m.request['wa']}" th:href="${m.request['wa']}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>
                             <a class="am-btn" th:if="${m.request['tel']}" th:href="${m.request['tel']}"><i class="bi bi-telephone"></i></a>
                             <a class="am-btn" th:if="${m.request['url']}" th:href="${m.request['url']}" target="_blank">فتح</a>
+                            <button type="button" class="am-btn am-edit" th:attr="data-type=${m.request['type']},data-id=${m.request['id']}"><i class="bi bi-pencil"></i> تعديل</button>
+                            <button type="button" class="am-btn am-del" th:attr="data-type=${m.request['type']},data-id=${m.request['id']}"><i class="bi bi-trash"></i> حذف</button>
                         </div>
                     </div>
                     <form class="am-follow" th:action="@{/vault/all-matches/status}" method="post">
@@ -173,6 +181,7 @@
 .am-ph{font-weight:400;color:#6d6882;margin-inline-start:6px}
 .am-btns{display:flex;gap:6px;margin-top:6px}
 .am-btn{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;font-weight:700;border-radius:10px;padding:4px 10px;text-decoration:none;border:1px solid #ddd8ea;color:#2b2540;background:#fff}
+.am-btn.am-del{color:#b02a40;border-color:#f0c4cb}
 .am-btn.wa{background:#1fa463;border-color:#1fa463;color:#fff}
 .am-mid{align-self:center;color:#9a95b0;font-size:1.2rem;text-align:center}
 .am-follow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f7f5fb;border-radius:10px;padding:8px 10px}
@@ -185,6 +194,8 @@
 .am-chip{font-size:.74rem;background:#f6f4fb;color:#5a5470;border-radius:8px;padding:2px 8px}
 .am-date{font-size:.76rem;color:#8a85a0}
 @media(max-width:820px){.am{grid-template-columns:1fr}.am-mid{display:none}}
+
+.am-dist{display:inline-flex;align-items:center;gap:4px;font-size:.82rem;margin:2px 10px 2px 0;white-space:nowrap}
 </style>
 <div id="amOv" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,16,40,.55);overflow:auto;padding:3vh 12px">
   <div style="max-width:1080px;margin:0 auto;background:var(--bs-body-bg,#fff);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
@@ -195,6 +206,75 @@
     <div class="vx" id="amBody" style="padding:14px 16px"></div>
   </div>
 </div>
+<form id="amDelForm" th:action="@{/vault/all-matches/hide}" method="post" style="display:none">
+    <input type="hidden" name="type"><input type="hidden" name="srcId"><input type="hidden" name="note">
+</form>
+<div id="amEditOv" style="display:none;position:fixed;inset:0;background:rgba(20,16,35,.55);z-index:1080;overflow:auto" dir="rtl">
+    <div style="max-width:720px;margin:30px auto;background:#fff;border-radius:16px;padding:18px 20px;position:relative">
+        <button type="button" id="amEditClose" class="btn-close" style="position:absolute;left:14px;top:14px" aria-label="إغلاق"></button>
+        <div id="amEditBody"></div>
+    </div>
+</div>
+<script th:inline="javascript">
+(function () {
+  var editUrl = /*[[@{/vault/all-matches/edit}]]*/ '/vault/all-matches/edit';
+  var distUrl = /*[[@{/vault/all-matches/districts}]]*/ '/vault/all-matches/districts';
+  var eov = document.getElementById('amEditOv'), ebody = document.getElementById('amEditBody');
+  function ehide() { eov.style.display = 'none'; }
+  document.getElementById('amEditClose').addEventListener('click', ehide);
+  eov.addEventListener('click', function (e) { if (e.target === eov) ehide(); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.am-edit, .am-del') : null;
+    if (!b) return;
+    var type = b.getAttribute('data-type'), id = b.getAttribute('data-id');
+    if (b.classList.contains('am-del')) {
+      var why = window.prompt('سيتم إخفاء هذا العنصر من المطابقة ونقله إلى «المحذوفات» (يمكن استرجاعه). سبب الحذف (اختياري):');
+      if (why === null) return;
+      var f = document.getElementById('amDelForm');
+      f.querySelector('[name=type]').value = type; f.querySelector('[name=srcId]').value = id; f.querySelector('[name=note]').value = why;
+      f.submit();
+      return;
+    }
+    ebody.innerHTML = '<div style="text-align:center;color:#888;padding:40px">جارٍ التحميل...</div>';
+    eov.style.display = 'block';
+    fetch(editUrl + '?type=' + encodeURIComponent(type) + '&id=' + encodeURIComponent(id), {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
+      .then(function (h) { ebody.innerHTML = h; })
+      .catch(function () { ebody.innerHTML = '<div class="alert alert-danger">تعذر التحميل</div>'; });
+  });
+  ebody.addEventListener('change', function (e) {
+    if (e.target.name !== 'city') return;
+    var box = document.getElementById('amEditDist');
+    box.innerHTML = '<span class="text-muted small">جارٍ التحميل...</span>';
+    fetch(distUrl + '?cityId=' + encodeURIComponent(e.target.value), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        box.innerHTML = '';
+        if (!list.length) { box.innerHTML = '<span class="text-muted small">اختر مدينة لعرض أحيائها</span>'; return; }
+        list.forEach(function (d) {
+          var l = document.createElement('label'); l.className = 'am-dist';
+          var c = document.createElement('input'); c.type = 'checkbox'; c.name = 'districts'; c.value = d.id;
+          l.appendChild(c); l.appendChild(document.createTextNode(' ' + d.name)); box.appendChild(l);
+        });
+      });
+  });
+  ebody.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || f.id !== 'amEditForm') return;
+    e.preventDefault();
+    var msg = document.getElementById('amEditMsg');
+    msg.className = 'small text-muted'; msg.textContent = 'جارٍ الحفظ...';
+    fetch(f.action, {method: 'POST', body: new FormData(f), credentials: 'same-origin'})
+      .then(function (r) { return r.text().then(function (t) { return {ok: r.ok, t: t}; }); })
+      .then(function (x) {
+        if (!x.ok) { msg.className = 'small text-danger'; msg.textContent = x.t || 'تعذر الحفظ'; return; }
+        msg.className = 'small text-success'; msg.textContent = x.t && x.t !== 'ok' ? x.t : 'تم الحفظ، وتتحدّث المطابقات خلال لحظات';
+        setTimeout(function () { location.reload(); }, x.t && x.t !== 'ok' ? 3500 : 900);
+      })
+      .catch(function () { msg.className = 'small text-danger'; msg.textContent = 'تعذر الحفظ'; });
+  });
+})();
+</script>
 <script th:inline="javascript">
 (function () {
   var base = /*[[@{/vault/all-matches/detail}]]*/ '/vault/all-matches/detail';

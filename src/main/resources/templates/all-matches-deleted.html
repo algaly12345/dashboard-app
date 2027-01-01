@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:lang="${#locale.language}"
+      th:dir="${#locale.language == 'ar'} ? 'rtl' : 'ltr'">
+<head th:replace="~{fragments/head :: head('المحذوفات')}"></head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/sidebar :: sidebar('allmatches')}"></div>
+    <div class="main-col">
+        <div th:replace="~{fragments/topbar :: topbar(#{app.name}, 'المحذوفات')}"></div>
+        <div class="content vx">
+<th:block th:replace="~{fragments/vault-common :: css}"></th:block>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="vx-title">المحذوفات</h1>
+                    <div class="vx-sub">عروض وطلبات مخفية من المطابقة. البيانات الأصلية لم تُحذف، ويمكن استرجاعها في أي وقت.</div>
+                </div>
+                <a class="btn btn-outline-secondary" th:href="@{/vault/all-matches}">رجوع لكل المطابقات</a>
+            </div>
+            <div class="card p-3">
+                <div th:if="${#lists.isEmpty(items)}" class="text-muted">لا توجد عناصر محذوفة.</div>
+                <table class="table align-middle" th:unless="${#lists.isEmpty(items)}">
+                    <thead><tr><th>النوع</th><th>الرقم</th><th>الملخص</th><th>السبب</th><th>تاريخ الحذف</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="it : ${items}">
+                        <td th:text="${it['typeLabel']}"></td>
+                        <td th:text="'#' + ${it['id']}"></td>
+                        <td>
+                            <span th:if="${it['info'] != null}" th:text="${it['info']['summary']}"></span>
+                            <span th:if="${it['info'] != null and it['info']['name'] != null}" class="text-muted small"> · <span th:text="${it['info']['name']}"></span></span>
+                            <span th:if="${it['info'] == null}" class="text-muted">المصدر غير متاح</span>
+                        </td>
+                        <td th:text="${it['note']}"></td>
+                        <td th:text="${it['at']}"></td>
+                        <td>
+                            <form th:action="@{/vault/all-matches/restore}" method="post" class="m-0">
+                                <input type="hidden" name="type" th:value="${it['type']}">
+                                <input type="hidden" name="srcId" th:value="${it['id']}">
+                                <button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-arrow-counterclockwise"></i> استرجاع</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
