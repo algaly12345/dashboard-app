@@ -1049,14 +1049,24 @@ public class VaultMatchService {
     private volatile long allAt;
     private volatile boolean stateReady;
     private static final java.util.Set<String> PAIR_STATUS = new java.util.LinkedHashSet<>(
-            java.util.Arrays.asList("new", "contacted", "progress", "done", "dismissed"));
+            java.util.Arrays.asList("new", "progress", "done", "failed", "dismissed"));
+    /** General status of a match (shown with a colour): new, in progress, complete, failed, excluded. */
     public static final Map<String, String> PAIR_STATUS_LABELS = new LinkedHashMap<>();
+    /** Status of each party (offer owner / request owner), tracked independently. */
+    public static final Map<String, String> PARTY_STATUS_LABELS = new LinkedHashMap<>();
     static {
         PAIR_STATUS_LABELS.put("new", "جديدة");
-        PAIR_STATUS_LABELS.put("contacted", "تم التواصل");
-        PAIR_STATUS_LABELS.put("progress", "قيد المتابعة");
-        PAIR_STATUS_LABELS.put("done", "تمت");
+        PAIR_STATUS_LABELS.put("progress", "تحت الإجراء");
+        PAIR_STATUS_LABELS.put("done", "مكتملة");
+        PAIR_STATUS_LABELS.put("failed", "فاشلة");
         PAIR_STATUS_LABELS.put("dismissed", "مستبعدة");
+        PARTY_STATUS_LABELS.put("contacted", "تم الاتصال");
+        PARTY_STATUS_LABELS.put("noanswer", "لم يرد");
+        PARTY_STATUS_LABELS.put("progress", "تحت الإجراء");
+        PARTY_STATUS_LABELS.put("waiting", "بانتظار الرد");
+        PARTY_STATUS_LABELS.put("notinterested", "غير مهتم");
+        PARTY_STATUS_LABELS.put("excluded", "مستبعد");
+        PARTY_STATUS_LABELS.put("approved", "تمت الموافقة");
     }
 
     /** Settings changed: drop every cached count and list so the screens recompute with the new weights. */
@@ -1070,8 +1080,69 @@ public class VaultMatchService {
         if (stateReady) return;
         jdbc.execute("create table if not exists match_pair_state (pair_key varchar(80) not null primary key,"
                 + " status varchar(20) not null default 'new', note varchar(500) null,"
+                + " offer_st varchar(20) null, request_st varchar(20) null,"
                 + " updated_at datetime not null default current_timestamp) default charset=utf8mb4");
+        for (String col : new String[] {"offer_st", "request_st"}) {
+            Integer n = jdbc.queryForObject("select count(*) from information_schema.columns where table_schema = database()"
+                    + " and table_name = 'match_pair_state' and column_name = ?", Integer.class, col);
+            if (n == null || n == 0) jdbc.execute("alter table match_pair_state add column " + col + " varchar(20) null");
+        }
+        jdbc.update("update match_pair_state set status = 'progress' where status = 'contacted'");
+        jdbc.execute("create table if not exists match_refs (seq bigint not null auto_increment primary key,"
+                + " pair_key varchar(80) not null, yr smallint not null, created_at datetime not null default current_timestamp,"
+                + " unique key uq_match_refs_key (pair_key)) engine=InnoDB default charset=utf8mb4");
         stateReady = true;
+    }
+
+    private Map<String, String> loadRefs() {
+        Map<String, String> m = new HashMap<>();
+        for (Map<String, Object> r : jdbc.queryForList("select pair_key, yr, seq from match_refs")) {
+            m.put(String.valueOf(r.get("pair_key")),
+                    "M-" + r.get("yr") + "-" + String.format("%04d", ((Number) r.get("seq")).longValue()));
+        }
+        return m;
+    }
+
+    /** Gives every pair a permanent reference number (M-2027-0001...), oldest first, and puts it in each row. */
+    private void attachRefs(List<Map<String, Object>> out) {
+        Map<String, String> refs = new HashMap<>();
+        try {
+            ensureState();
+            refs = loadRefs();
+            List<Map<String, Object>> sorted = new ArrayList<>(out);
+            sorted.sort(java.util.Comparator.comparingLong(e -> (Long) e.get("ts")));
+            List<String> missing = new ArrayList<>();
+            for (Map<String, Object> e : sorted) {
+                String k = (String) e.get("key");
+                if (!refs.containsKey(k)) missing.add(k);
+            }
+            if (!missing.isEmpty()) {
+                final int yr = java.time.Year.now().getValue();
+                jdbc.batchUpdate("insert ignore into match_refs (pair_key, yr) values (?, ?)", missing, 500,
+                        (ps, k) -> { ps.setString(1, k); ps.setInt(2, yr); });
+                refs = loadRefs();
+            }
+        } catch (RuntimeException ignored) {
+            // no reference numbers this round; the list still works
+        }
+        for (Map<String, Object> e : out) e.put("ref", refs.getOrDefault((String) e.get("key"), ""));
+    }
+
+    private Map<String, Map<String, String>> pairRows() {
+        Map<String, Map<String, String>> m = new HashMap<>();
+        try {
+            ensureState();
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "select pair_key, status, note, offer_st, request_st from match_pair_state")) {
+                Map<String, String> x = new HashMap<>();
+                x.put("status", str(r.get("status")));
+                x.put("note", str(r.get("note")));
+                x.put("offerSt", str(r.get("offer_st")));
+                x.put("requestSt", str(r.get("request_st")));
+                m.put(String.valueOf(r.get("pair_key")), x);
+            }
+        } catch (RuntimeException ignored) { }
+        return m;
     }
 
     private static long tsOf(Object o) {
@@ -1221,6 +1292,7 @@ public class VaultMatchService {
             int d = Integer.compare((Integer) b.get("score"), (Integer) a.get("score"));
             return d != 0 ? d : Long.compare((Long) b.get("ts"), (Long) a.get("ts"));
         });
+        attachRefs(out);
         allCache = out;
         allAt = now;
         return out;
@@ -1260,8 +1332,9 @@ public class VaultMatchService {
     /** Filtered, paged view of allMatches(). Filters: grade, offerSrc, requestSrc, status, q, created, sort. */
     public Map<String, Object> allMatchesPage(Map<String, String> f, int page, int size) {
         List<Map<String, Object>> all = allMatches();
-        Map<String, String> states = pairStates();
-        Map<String, String> notes = pairNotes();
+        Map<String, Map<String, String>> st8 = pairRows();
+        Map<String, Integer> byStatus = new LinkedHashMap<>();
+        for (String k : PAIR_STATUS_LABELS.keySet()) byStatus.put(k, 0);
         String grade = f.get("grade"), os = f.get("offerSrc"), rs = f.get("requestSrc"), st = f.get("status"), created = f.get("created");
         String q = f.get("q") == null ? "" : f.get("q").trim().toLowerCase(Locale.ROOT);
         long from = 0;
@@ -1278,7 +1351,9 @@ public class VaultMatchService {
         int exact = 0, similar = 0, fresh = 0;
         for (Map<String, Object> e : all) {
             String key = (String) e.get("key");
-            String status = states.getOrDefault(key, "new");
+            Map<String, String> sr = st8.getOrDefault(key, java.util.Collections.<String, String>emptyMap());
+            String status = sr.get("status") == null ? "new" : sr.get("status");
+            byStatus.merge(status, 1, Integer::sum);
             Map<String, Object> o = (Map<String, Object>) e.get("offer"), r = (Map<String, Object>) e.get("request");
             if (!srcIs(os, (String) o.get("type")) || !srcIs(rs, (String) r.get("type"))) continue;
             if (st == null || st.isEmpty()) { if ("dismissed".equals(status)) continue; }
@@ -1287,7 +1362,8 @@ public class VaultMatchService {
             if (from > 0 && (ts < from || ts >= to)) continue;
             if (!q.isEmpty()) {
                 String hay = (String.valueOf(o.get("name")) + " " + o.get("phone") + " " + o.get("summary") + " "
-                        + r.get("name") + " " + r.get("phone") + " " + r.get("summary") + " " + e.get("reasons")).toLowerCase(Locale.ROOT);
+                        + r.get("name") + " " + r.get("phone") + " " + r.get("summary") + " " + e.get("reasons")
+                        + " " + e.get("ref") + " " + sr.get("note")).toLowerCase(Locale.ROOT);
                 if (!hay.contains(q)) continue;
             }
             boolean ex = "exact".equals(e.get("grade"));
@@ -1299,7 +1375,9 @@ public class VaultMatchService {
             row.keySet().removeIf(k -> k.startsWith("_"));
             row.put("status", status);
             row.put("statusLabel", PAIR_STATUS_LABELS.getOrDefault(status, status));
-            row.put("note", notes.getOrDefault(key, ""));
+            row.put("note", sr.get("note") == null ? "" : sr.get("note"));
+            row.put("offerSt", sr.get("offerSt") == null ? "" : sr.get("offerSt"));
+            row.put("requestSt", sr.get("requestSt") == null ? "" : sr.get("requestSt"));
             rows.add(row);
         }
         if ("new".equals(f.get("sort"))) rows.sort((a, b) -> Long.compare((Long) b.get("ts"), (Long) a.get("ts")));
@@ -1314,6 +1392,7 @@ public class VaultMatchService {
         out.put("exact", exact);
         out.put("similar", similar);
         out.put("fresh", fresh);
+        out.put("byStatus", byStatus);
         out.put("all", all.size());
         return out;
     }
@@ -1327,6 +1406,7 @@ public class VaultMatchService {
             Result res = (Result) e.get("_res");
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("key", key);
+            d.put("ref", e.get("ref"));
             d.put("score", e.get("score"));
             d.put("grade", e.get("grade"));
             d.put("gradeLabel", e.get("gradeLabel"));
@@ -1361,12 +1441,16 @@ public class VaultMatchService {
         return null;
     }
 
-    public boolean setPairStatus(String key, String status, String note) {
+    public boolean setPairStatus(String key, String status, String note, String offerSt, String requestSt) {
         if (key == null || key.length() > 80 || !PAIR_STATUS.contains(status)) return false;
+        String os = offerSt == null || offerSt.isBlank() ? null : offerSt.trim();
+        String rs = requestSt == null || requestSt.isBlank() ? null : requestSt.trim();
+        if ((os != null && !PARTY_STATUS_LABELS.containsKey(os)) || (rs != null && !PARTY_STATUS_LABELS.containsKey(rs))) return false;
         ensureState();
-        jdbc.update("insert into match_pair_state (pair_key, status, note, updated_at) values (?,?,?, now())"
-                + " on duplicate key update status = values(status), note = values(note), updated_at = now()",
-                key, status, note == null || note.isBlank() ? null : cut(note.trim(), 500));
+        jdbc.update("insert into match_pair_state (pair_key, status, note, offer_st, request_st, updated_at) values (?,?,?,?,?, now())"
+                + " on duplicate key update status = values(status), note = values(note),"
+                + " offer_st = values(offer_st), request_st = values(request_st), updated_at = now()",
+                key, status, note == null || note.isBlank() ? null : cut(note.trim(), 500), os, rs);
         return true;
     }
 

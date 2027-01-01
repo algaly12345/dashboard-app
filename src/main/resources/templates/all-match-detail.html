@@ -27,6 +27,7 @@
     <div>
       <h5 class="mb-1"><span th:text="${d.gradeLabel}"></span> · <span th:text="${d.score}"></span> من 100</h5>
       <div class="small text-muted" th:text="${d.reasons}"></div>
+      <div class="small mt-1" th:if="${d.ref != null and d.ref != ''}">الرقم المرجعي: <b dir="ltr" th:text="${d.ref}"></b></div>
     </div>
   </div>
 

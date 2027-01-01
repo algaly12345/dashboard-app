@@ -61,6 +61,7 @@ public class AllMatchesController {
         model.addAttribute("f", params);
         model.addAttribute("qs", qs.toString());
         model.addAttribute("statuses", VaultMatchService.PAIR_STATUS_LABELS);
+        model.addAttribute("partyStatuses", VaultMatchService.PARTY_STATUS_LABELS);
         model.addAttribute("openKey", params.get("open"));
         return "all-matches";
     }
@@ -74,7 +75,9 @@ public class AllMatchesController {
     @PostMapping("/status")
     @ResponseBody
     public ResponseEntity<String> status(@RequestParam("key") String key, @RequestParam("status") String status,
-                                         @RequestParam(value = "note", required = false) String note) {
-        return matches.setPairStatus(key, status, note) ? ResponseEntity.ok("ok") : ResponseEntity.badRequest().body("bad");
+                                         @RequestParam(value = "note", required = false) String note,
+                                         @RequestParam(value = "offerSt", required = false) String offerSt,
+                                         @RequestParam(value = "requestSt", required = false) String requestSt) {
+        return matches.setPairStatus(key, status, note, offerSt, requestSt) ? ResponseEntity.ok("ok") : ResponseEntity.badRequest().body("bad");
     }
 }
