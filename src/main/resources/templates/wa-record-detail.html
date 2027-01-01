@@ -60,7 +60,7 @@
       </div>
       <p class="text-muted mb-0" th:if="${#lists.isEmpty(found)}">
         <span th:if="${!d.complete}">لا تُحسب المطابقة لأن البيانات ناقصة.</span>
-        <span th:if="${d.complete}">لا توجد مطابقات حاليًا. الغرض والمدينة شرطان أساسيان.</span>
+        <span th:if="${d.complete}">لا توجد مطابقات حاليًا. لا تتم المطابقة إلا عند اكتمال بيانات الطلب/العرض وتطابق المعايير الإلزامية (النوع، الغرض، الاستخدام، المدينة، الحي).</span>
       </p>
       <div th:replace="~{fragments/match-card :: list(${found})}"></div>
     </div>

@@ -1717,17 +1717,26 @@ public class VaultMatchService {
         m.put("purpose", s.purpose == null ? null : ("sale".equals(s.purpose) ? "بيع" : "إيجار"));
         m.put("city", s.city);
         m.put("category", s.categoryId == null ? null : categoryNames.get(s.categoryId));
-        m.put("ok", s.city != null);
+        List<String> missing = new ArrayList<>();
+        if (s.categoryId == null) missing.add("نوع العقار");
+        if (s.purpose == null) missing.add("الغرض (بيع/إيجار)");
+        if (s.usage == null) missing.add("الاستخدام (سكني/تجاري)");
+        if (s.city == null) missing.add("المدينة");
+        if (s.districts.isEmpty()) missing.add("الحي");
+        if (!((s.priceMin != null && s.priceMin > 0) || (s.priceMax != null && s.priceMax > 0))) missing.add("السعر");
+        if (!((s.areaMin != null && s.areaMin > 0) || (s.areaMax != null && s.areaMax > 0))) missing.add("المساحة");
+        m.put("usage", usageLabel(s.usage));
+        m.put("missing", String.join("، ", missing));
+        m.put("ok", missing.isEmpty());
         return m;
     }
 
     // ------------------------------------------------------------------ settings
 
     public static final String[][] SETTING_KEYS = {
-        {"wCategory", "وزن نوع العقار", "30"}, {"wDistrict", "وزن الحي", "25"}, {"wPrice", "وزن السعر", "25"},
-        {"wArea", "وزن المساحة", "15"}, {"wUsage", "وزن الاستخدام", "5"},
-        {"similarMin", "أدنى درجة لظهور «شبيه» (من 100)", "65"},
-        {"priceTol", "فرق السعر المسموح للشبيه (%)", "15"}, {"areaTol", "فرق المساحة المسموح للشبيه (%)", "15"}
+        {"similarMin", "أدنى نسبة تطابق لظهور المطابقة (%)", "65"},
+        {"priceSpan", "فرق السعر الذي يصبح عنده توافق السعر 0% (%)", "50"},
+        {"areaSpan", "فرق المساحة الذي يصبح عنده توافق المساحة 0% (%)", "50"}
     };
 
     public Map<String, String> settingsValues() {
@@ -1747,16 +1756,14 @@ public class VaultMatchService {
     public Config loadConfig() {
         Map<String, String> m = settingsValues();
         Config c = new Config();
-        c.wCategory = intOf(m.get("wCategory"), 30);
-        c.wDistrict = intOf(m.get("wDistrict"), 25);
-        c.wPrice = intOf(m.get("wPrice"), 25);
-        c.wArea = intOf(m.get("wArea"), 15);
-        c.wUsage = intOf(m.get("wUsage"), 5);
+        // الأوزان ثابتة حسب وثيقة المعايير: السعر 50% والمساحة 50%، والإلزامية بتطابق كامل
+        c.wCategory = 0; c.wDistrict = 0; c.wUsage = 0;
+        c.wPrice = 50; c.wArea = 50;
         c.wRooms = 10;      // ثابت، لم يعد إعدادًا
         c.exactMin = 100;   // «مطابق» = 100% على كل المعايير
         c.similarMin = intOf(m.get("similarMin"), 65);
-        c.priceTol = intOf(m.get("priceTol"), 15);
-        c.areaTol = intOf(m.get("areaTol"), 15);
+        c.priceTol = intOf(m.get("priceSpan"), 50);
+        c.areaTol = intOf(m.get("areaSpan"), 50);
         c.priceFloor = 70;  // ثابت
         c.areaFloor = 70;   // ثابت
         return c;
@@ -1784,9 +1791,7 @@ public class VaultMatchService {
             if (n < 0 || n > 100) return "القيمة يجب أن تكون بين 0 و100: " + k[1];
             v.put(k[0], n);
         }
-        if (v.get("wCategory") + v.get("wDistrict") + v.get("wPrice") + v.get("wArea") + v.get("wUsage") <= 0) {
-            return "مجموع الأوزان يجب أن يكون أكبر من صفر";
-        }
+        if (v.get("priceSpan") < 1 || v.get("areaSpan") < 1) return "فرق السعر والمساحة يجب أن يكون 1 على الأقل";
         if (v.get("similarMin") >= 100) return "أدنى درجة لـ«شبيه» يجب أن تكون أقل من 100";
         try {
             jdbc.update("create table if not exists vault_match_settings (k varchar(40) not null primary key,"

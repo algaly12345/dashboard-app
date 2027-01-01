@@ -51,14 +51,12 @@
         <span class="badge-pill badge-sale" th:text="${d.mSimilar} + ' شبيه'"></span>
       </div>
       <div th:if="${#lists.isEmpty(d.suitable)}">
-        <p class="text-muted mb-2">لا توجد عقارات منشورة أو في ذاكرة العقار تطابق هذا الطلب حاليًا. المدينة شرط أساسي، والغرض إن تحدد.</p>
+        <p class="text-muted mb-2">لا توجد عقارات منشورة أو في ذاكرة العقار أو في سجلات الواتساب تطابق هذا الطلب حاليًا.</p>
         <div class="alert alert-warning py-2 px-3 small mb-0" th:if="${!d.info.ok}">
-          لم يستطع المطابق فهم الطلب:
-          <span th:if="${d.info.purpose == null}">الغرض (بيع/إيجار) غير محدد.</span>
-          <span th:if="${d.info.city == null}">المدينة غير محددة.</span>
-          تأكد من الأعمدة في <a th:href="@{/vault/matches/diagnostics}">صفحة التشخيص</a>.
+          بيانات الطلب ناقصة ولذلك لا تتم المطابقة. الناقص: <b th:text="${d.info.missing}"></b>.
+          المطلوب: نوع العقار، الغرض، الاستخدام، المدينة، الحي، السعر، المساحة. راجع <a th:href="@{/vault/matches/diagnostics}">صفحة التشخيص</a>.
         </div>
-        <div class="small text-muted" th:if="${d.info.ok}">المفهوم من الطلب: <b th:text="${d.info.purpose} ?: 'الغرض غير محدد (يُطابَق مع البيع والإيجار، ولا يكون «مطابقًا» كاملًا)'"></b> · <b th:text="${d.info.city}"></b><span th:if="${d.info.category != null}"> · <b th:text="${d.info.category}"></b></span><span th:if="${d.info.districts != null}"> · الأحياء: <b th:text="${d.info.districts}"></b></span></div>
+        <div class="small text-muted" th:if="${d.info.ok}">المفهوم من الطلب: <b th:text="${d.info.purpose} ?: '—'"></b> · <b th:text="${d.info.city}"></b><span th:if="${d.info.category != null}"> · <b th:text="${d.info.category}"></b></span><span th:if="${d.info.districts != null}"> · الأحياء: <b th:text="${d.info.districts}"></b></span></div>
       </div>
       <div th:replace="~{fragments/match-card :: list(${d.suitable})}"></div>
     </div>

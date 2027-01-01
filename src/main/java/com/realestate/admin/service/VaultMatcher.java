@@ -61,115 +61,71 @@ public final class VaultMatcher {
         }
     }
 
-    /** Returns null when the pair is not a match (essential mismatch or below the similar threshold). */
+    /**
+     * Abaad matching rules: six mandatory criteria must match 100% (type, purpose, usage, city, district;
+     * the administrative region follows from the city). Price and area must exist on both sides and make up
+     * the percentage (50% each). Anything else (rooms, age, floors ...) is informational only.
+     * Returns null when the pair is not a match (mandatory mismatch, incomplete data, or below the minimum).
+     */
     public static Result score(Spec offer, Spec request, Config c) {
         if (offer.userId != null && offer.userId.equals(request.userId)) return null;
-        // a request that left the purpose empty can meet any offer, but never as an exact match
-        boolean purposeOpen = request.purpose == null && offer.purpose != null;
-        if (!purposeOpen && (offer.purpose == null || request.purpose == null || !offer.purpose.equals(request.purpose))) return null;
+        // the mandatory criteria: all must be present on both sides and equal
+        if (offer.categoryId == null || request.categoryId == null || !offer.categoryId.equals(request.categoryId)) return null;
+        if (offer.purpose == null || request.purpose == null || !offer.purpose.equals(request.purpose)) return null;
+        if (offer.usage == null || request.usage == null || !offer.usage.equals(request.usage)) return null;
         if (offer.city == null || request.city == null || !offer.city.equals(request.city)) return null;
+        if (offer.districts.isEmpty() || request.districts.isEmpty()) return null;
+        boolean hit = false;
+        for (String d : offer.districts) if (request.districts.contains(d)) { hit = true; break; }
+        if (!hit) return null;
+        // price and area must be known on both sides
+        if (!hasRange(offer.priceMin, offer.priceMax) || !hasRange(request.priceMin, request.priceMax)) return null;
+        if (!hasRange(offer.areaMin, offer.areaMax) || !hasRange(request.areaMin, request.areaMax)) return null;
 
         List<String> why = new ArrayList<>();
         List<Part> parts = new ArrayList<>();
-        double got = 0;
-        int total = c.wCategory + c.wDistrict + c.wPrice + c.wArea + c.wUsage + c.wRooms;
-        if (total <= 0) return null;
+        why.add("نفس التصنيف"); why.add("نفس الغرض"); why.add("نفس الاستخدام"); why.add("نفس المدينة"); why.add("الحي ضمن أحياء الطلب");
+        parts.add(new Part("نوع العقار", 100, 100, "متطابق"));
+        parts.add(new Part("غرض العقار", 100, 100, "متطابق"));
+        parts.add(new Part("استخدام العقار", 100, 100, "متطابق"));
+        parts.add(new Part("المدينة", 100, 100, "متطابق"));
+        parts.add(new Part("الحي", 100, 100, "الحي ضمن أحياء الطلب"));
 
-        // category
-        double pc; String nc;
-        if (request.categoryId == null) { pc = c.wCategory; nc = "الطلب لم يحدد النوع"; }
-        else if (offer.categoryId == null) { pc = c.wCategory * 0.5; nc = "نوع العقار غير معروف"; }
-        else if (offer.categoryId.equals(request.categoryId)) { pc = c.wCategory; nc = "نفس النوع"; why.add("نفس التصنيف"); }
-        else if (offer.categoryGroup != null && offer.categoryGroup.equals(request.categoryGroup)) {
-            pc = c.wCategory * 0.5; nc = "نوع قريب"; why.add("تصنيف قريب");
-        } else { pc = 0; nc = "نوع مختلف"; }
-        got += pc; parts.add(new Part("نوع العقار", pc, c.wCategory, nc));
+        double pc = compat(offer.priceMin, offer.priceMax, request.priceMin, request.priceMax, c.priceTol);
+        double ac = compat(offer.areaMin, offer.areaMax, request.areaMin, request.areaMax, c.areaTol);
+        long pr = Math.round(pc), ar = Math.round(ac);
+        parts.add(new Part("السعر (50%)", pc, 100, "توافق السعر " + pr + "%"));
+        parts.add(new Part("المساحة (50%)", ac, 100, "توافق المساحة " + ar + "%"));
+        why.add("توافق السعر " + pr + "%");
+        why.add("توافق المساحة " + ar + "%");
 
-        // district
-        double pd; String nd;
-        if (request.districts.isEmpty()) { pd = c.wDistrict; nd = "الطلب لم يحدد الحي"; }
-        else if (offer.districts.isEmpty()) { pd = c.wDistrict * 0.5; nd = "حي العقار غير معروف"; }
-        else {
-            boolean hit = false;
-            for (String d : offer.districts) if (request.districts.contains(d)) { hit = true; break; }
-            if (hit) { pd = c.wDistrict; nd = "الحي ضمن أحياء الطلب"; why.add("الحي ضمن أحياء الطلب"); }
-            else { pd = c.wDistrict * 0.5; nd = "حي آخر في نفس المدينة"; why.add("حي آخر في نفس المدينة"); }
-        }
-        got += pd; parts.add(new Part("الحي", pd, c.wDistrict, nd));
-
-        got += rangePart(offer.priceMin, offer.priceMax, request.priceMin, request.priceMax,
-                c.wPrice, c.priceTol, c.priceFloor, "السعر", "داخل الميزانية", "الطلب لم يحدد ميزانية", why, parts);
-        got += rangePart(offer.areaMin, offer.areaMax, request.areaMin, request.areaMax,
-                c.wArea, c.areaTol, c.areaFloor, "المساحة", "داخل النطاق", "الطلب لم يحدد مساحة", why, parts);
-
-        // usage
-        double pu; String nu;
-        if (request.usage == null) { pu = c.wUsage; nu = "الطلب لم يحدد الاستخدام"; }
-        else if (offer.usage == null) { pu = c.wUsage * 0.5; nu = "استخدام العقار غير معروف"; }
-        else if (offer.usage.equals(request.usage)) { pu = c.wUsage; nu = "نفس الاستخدام"; why.add("نفس الاستخدام"); }
-        else if ("mixed".equals(offer.usage) || "mixed".equals(request.usage)) { pu = c.wUsage * 0.5; nu = "استخدام مختلط"; }
-        else { pu = 0; nu = "استخدام مختلف"; }
-        got += pu; parts.add(new Part("الاستخدام", pu, c.wUsage, nu));
-
-        // rooms: the offer should have at least what the request asks for
-        if (c.wRooms > 0) {
-            double pr; String nr;
-            if (request.rooms == null) { pr = c.wRooms; nr = "الطلب لم يحدد عدد الغرف"; }
-            else if (offer.rooms == null) { pr = c.wRooms * 0.5; nr = "عدد غرف العقار غير معروف"; }
-            else if (offer.rooms >= request.rooms) { pr = c.wRooms; nr = "عدد الغرف مناسب (" + offer.rooms + " من " + request.rooms + ")"; why.add("عدد الغرف مناسب"); }
-            else if (request.rooms - offer.rooms == 1) { pr = c.wRooms * 0.5; nr = "غرفة أقل من المطلوب (" + offer.rooms + " مقابل " + request.rooms + ")"; why.add("غرفة أقل من المطلوب"); }
-            else { pr = 0; nr = "غرف أقل من المطلوب (" + offer.rooms + " مقابل " + request.rooms + ")"; why.add("غرف أقل من المطلوب"); }
-            got += pr; parts.add(new Part("عدد الغرف", pr, c.wRooms, nr));
-        }
-
-        int score = (int) Math.round(got * 100.0 / total);
-        if (purposeOpen) {
-            why.add("الطلب لم يحدد الغرض (بيع/إيجار)");
-            if (score >= c.exactMin) score = Math.max(c.exactMin - 1, 0);
-        }
-        // "exact" means 100% on every criterion: any criterion that is not fully met (other district,
-        // price/area only within tolerance, near category, unknown value ...) keeps the match "similar"
-        for (Part pt : parts) {
-            if (pt.max > 0 && pt.got < pt.max && score >= c.exactMin) { score = Math.max(c.exactMin - 1, 0); break; }
-        }
-        String grade = score >= c.exactMin ? "exact" : (score >= c.similarMin ? "similar" : null);
+        int score = (int) Math.round(pc * 0.5 + ac * 0.5);
+        if (pc < 100 || ac < 100) score = Math.min(score, 99);   // 100 only when both are complete
+        String grade = score >= 100 ? "exact" : (score >= c.similarMin ? "similar" : null);
         return grade == null ? null : new Result(score, grade, why, parts);
     }
 
     private static boolean pos(Double d) { return d != null && d > 0; }
+    private static boolean hasRange(Double a, Double b) { return pos(a) || pos(b); }
 
-    /** Full weight if the request left it empty or the offer is inside; half within tolerance; else 0. */
-    private static double rangePart(Double oMin, Double oMax, Double rMin, Double rMax, int weight, int tolPct, int floorPct,
-                                    String label, String insideText, String emptyText, List<String> why, List<Part> parts) {
-        double pts; String note;
-        if (!pos(rMin) && !pos(rMax)) { pts = weight; note = emptyText; }
-        else if (!pos(oMin) && !pos(oMax)) { pts = weight * 0.5; note = label + " العقار غير محدد"; }
-        else {
-            double oLo = pos(oMin) ? oMin : oMax, oHi = pos(oMax) ? oMax : oMin;
-            if (oLo > oHi) { double t = oLo; oLo = oHi; oHi = t; }
-            boolean floored = false;
-            double rLo = pos(rMin) ? rMin : 0;
-            if (!pos(rMin) && pos(rMax) && floorPct > 0) { rLo = rMax * floorPct / 100.0; floored = true; }
-            double rHi = pos(rMax) ? rMax : Double.MAX_VALUE;
-            if (oLo <= rHi && rLo <= oHi && floored && oHi < rMax * (1 - tolPct / 100.0)) {
-                // the request named a single number: an offer far below it is only a partial match
-                pts = weight * 0.5;
-                note = label + " أقل من المطلوب بـ " + Math.round((rMax - oHi) / rMax * 100.0) + "%";
-                why.add(note);
-            }
-            else if (oLo <= rHi && rLo <= oHi) { pts = weight; note = label + " " + insideText; why.add(note); }
-            else {
-                double pct; boolean above;
-                if (oLo > rHi) { pct = (oLo - rHi) / rHi * 100.0; above = true; }
-                else { pct = (rLo - oHi) / rLo * 100.0; above = false; }
-                double shown = (!above && floored) ? (rMax - oHi) / rMax * 100.0 : pct;
-                note = label + (above ? " أعلى بـ " : (floored ? " أقل من المطلوب بـ " : " أقل بـ ")) + Math.round(shown) + "%";
-                why.add(note);
-                pts = pct <= tolPct ? weight * 0.5 : 0;
-            }
-        }
-        parts.add(new Part(label, pts, weight, note));
-        return pts;
+    /**
+     * Compatibility (0..100) of an offer's value with the request's value.
+     * A request range (min and max) or an open-ended minimum ("300 or more") is met when the offer is inside it;
+     * a single number is a target. Outside, 100 drops to 0 linearly as the difference reaches spanPct percent.
+     */
+    private static double compat(Double oMin, Double oMax, Double rMin, Double rMax, int spanPct) {
+        double oLo = pos(oMin) ? oMin : oMax, oHi = pos(oMax) ? oMax : oMin;
+        if (oLo > oHi) { double t = oLo; oLo = oHi; oHi = t; }
+        double lo, hi;
+        if (pos(rMin) && pos(rMax)) { lo = Math.min(rMin, rMax); hi = Math.max(rMin, rMax); }
+        else if (pos(rMin)) { lo = rMin; hi = Double.MAX_VALUE; }
+        else { lo = rMax; hi = rMax; }
+        if (oLo <= hi && lo <= oHi) return 100;
+        double ref, dist;
+        if (oLo > hi) { ref = hi; dist = oLo - hi; } else { ref = lo; dist = lo - oHi; }
+        double diffPct = dist / ref * 100.0;
+        int span = spanPct <= 0 ? 1 : spanPct;
+        return Math.max(0, 100.0 - diffPct * 100.0 / span);
     }
 
     /** Arabic-aware name normalization for city and district comparison. */
