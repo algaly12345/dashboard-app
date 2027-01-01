@@ -110,16 +110,14 @@ public final class VaultMatcher {
 
     /**
      * Compatibility (0..100) of an offer's value with the request's value.
-     * A request range (min and max) or an open-ended minimum ("300 or more") is met when the offer is inside it;
-     * a single number is a target. Outside, 100 drops to 0 linearly as the difference reaches spanPct percent.
+     * A request range (min and max) is met when the offer is inside it; a single number is a target. Outside, 100 drops to 0 linearly as the difference reaches spanPct percent.
      */
     private static double compat(Double oMin, Double oMax, Double rMin, Double rMax, int spanPct) {
         double oLo = pos(oMin) ? oMin : oMax, oHi = pos(oMax) ? oMax : oMin;
         if (oLo > oHi) { double t = oLo; oLo = oHi; oHi = t; }
         double lo, hi;
         if (pos(rMin) && pos(rMax)) { lo = Math.min(rMin, rMax); hi = Math.max(rMin, rMax); }
-        else if (pos(rMin)) { lo = rMin; hi = Double.MAX_VALUE; }
-        else { lo = rMax; hi = rMax; }
+        else { lo = pos(rMin) ? rMin : rMax; hi = lo; }   // one number = a target, never "or more"
         if (oLo <= hi && lo <= oHi) return 100;
         double ref, dist;
         if (oLo > hi) { ref = hi; dist = oLo - hi; } else { ref = lo; dist = lo - oHi; }
