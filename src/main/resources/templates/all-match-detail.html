@@ -69,22 +69,6 @@
     </div>
   </div>
 
-  <div class="amd-box mt-3">
-    <h6>متابعة المشرف</h6>
-    <form th:action="@{/vault/all-matches/status}" method="post" id="amStatusForm">
-      <input type="hidden" name="key" th:value="${d.key}">
-      <div class="row g-2 align-items-end">
-        <div class="col-md-3"><label class="form-label">الحالة</label>
-          <select name="status" class="form-select">
-            <option th:each="s : ${d.statuses}" th:value="${s.key}" th:text="${s.value}" th:selected="${s.key == d.status}"></option>
-          </select></div>
-        <div class="col-md-7"><label class="form-label">ملاحظة</label>
-          <input type="text" name="note" class="form-control" maxlength="500" th:value="${d.note}" placeholder="ماذا تم مع الطرفين؟"></div>
-        <div class="col-md-2"><button type="submit" class="btn btn-gold w-100">حفظ</button></div>
-      </div>
-      <div class="small text-success mt-2" id="amSaved"></div>
-    </form>
-  </div>
 </div>
 </div>
 </body>

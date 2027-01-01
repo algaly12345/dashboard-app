@@ -106,6 +106,16 @@
                             <a class="am-btn" th:if="${m.request['url']}" th:href="${m.request['url']}" target="_blank">فتح</a>
                         </div>
                     </div>
+                    <form class="am-follow" th:action="@{/vault/all-matches/status}" method="post">
+                        <input type="hidden" name="key" th:value="${m.key}">
+                        <b>متابعة المشرف</b>
+                        <select name="status" class="form-select form-select-sm" aria-label="الحالة">
+                            <option th:each="s : ${statuses}" th:value="${s.key}" th:text="${s.value}" th:selected="${s.key == m.status}"></option>
+                        </select>
+                        <input type="text" name="note" class="form-control form-control-sm" maxlength="500" th:value="${m['note']}" placeholder="ملاحظة: ماذا تم مع الطرفين؟">
+                        <button type="submit" class="btn btn-sm btn-gold">حفظ</button>
+                        <span class="am-ok"></span>
+                    </form>
                     <div class="am-foot">
                         <div class="am-chips"><span class="am-chip" th:each="r : ${#strings.arraySplit(m.reasons, '،')}" th:text="${#strings.trim(r)}"></span></div>
                         <div class="am-date" th:if="${m.created}" th:text="${m.created}"></div>
@@ -147,6 +157,11 @@
 .am-btn{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;font-weight:700;border-radius:10px;padding:4px 10px;text-decoration:none;border:1px solid #ddd8ea;color:#2b2540;background:#fff}
 .am-btn.wa{background:#1fa463;border-color:#1fa463;color:#fff}
 .am-mid{align-self:center;color:#9a95b0;font-size:1.2rem;text-align:center}
+.am-follow{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f7f5fb;border-radius:10px;padding:8px 10px}
+.am-follow b{font-size:.78rem;color:#4b4463;white-space:nowrap}
+.am-follow select{max-width:160px}
+.am-follow input[type=text]{flex:1;min-width:200px}
+.am-follow .am-ok{font-size:.75rem;color:#198754;min-width:60px}
 .am-foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px dashed #e6e2f0;padding-top:10px}
 .am-chips{display:flex;flex-wrap:wrap;gap:5px;flex:1}
 .am-chip{font-size:.74rem;background:#f6f4fb;color:#5a5470;border-radius:8px;padding:2px 8px}
@@ -187,6 +202,22 @@
     fetch(f.action, {method: 'POST', body: new FormData(f), credentials: 'same-origin'})
       .then(function (r) { if (!r.ok) throw 0; if (msg) { msg.textContent = 'تم الحفظ'; } setTimeout(function () { location.reload(); }, 600); })
       .catch(function () { if (msg) msg.textContent = 'تعذر الحفظ'; });
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || !f.classList || !f.classList.contains('am-follow')) return;
+    e.preventDefault();
+    var ok = f.querySelector('.am-ok'), sel = f.querySelector('select[name=status]');
+    ok.textContent = '...';
+    fetch(f.action, {method: 'POST', body: new FormData(f), credentials: 'same-origin'})
+      .then(function (r) {
+        if (!r.ok) throw 0;
+        ok.textContent = 'تم الحفظ';
+        var card = f.closest('.am'), st = card && card.querySelector('.am-st');
+        if (st) st.textContent = sel.options[sel.selectedIndex].text;
+        setTimeout(function () { ok.textContent = ''; }, 2500);
+      })
+      .catch(function () { ok.style.color = '#dc3545'; ok.textContent = 'تعذر الحفظ'; });
   });
   var form = document.getElementById('amForm0');
   document.querySelectorAll('[data-created]').forEach(function (b) {

@@ -1237,6 +1237,17 @@ public class VaultMatchService {
         return m;
     }
 
+    private Map<String, String> pairNotes() {
+        Map<String, String> m = new HashMap<>();
+        try {
+            ensureState();
+            for (Map<String, Object> r : jdbc.queryForList("select pair_key, note from match_pair_state where note is not null")) {
+                m.put(String.valueOf(r.get("pair_key")), String.valueOf(r.get("note")));
+            }
+        } catch (RuntimeException ignored) { }
+        return m;
+    }
+
     private static boolean srcIs(String filter, String type) {
         if (filter == null || filter.isEmpty()) return true;
         if ("wa".equals(filter)) return type.startsWith("wa_");
@@ -1250,6 +1261,7 @@ public class VaultMatchService {
     public Map<String, Object> allMatchesPage(Map<String, String> f, int page, int size) {
         List<Map<String, Object>> all = allMatches();
         Map<String, String> states = pairStates();
+        Map<String, String> notes = pairNotes();
         String grade = f.get("grade"), os = f.get("offerSrc"), rs = f.get("requestSrc"), st = f.get("status"), created = f.get("created");
         String q = f.get("q") == null ? "" : f.get("q").trim().toLowerCase(Locale.ROOT);
         long from = 0;
@@ -1287,6 +1299,7 @@ public class VaultMatchService {
             row.keySet().removeIf(k -> k.startsWith("_"));
             row.put("status", status);
             row.put("statusLabel", PAIR_STATUS_LABELS.getOrDefault(status, status));
+            row.put("note", notes.getOrDefault(key, ""));
             rows.add(row);
         }
         if ("new".equals(f.get("sort"))) rows.sort((a, b) -> Long.compare((Long) b.get("ts"), (Long) a.get("ts")));
