@@ -19,7 +19,7 @@
             <div th:if="${flash}" class="alert alert-success py-2 px-3 small" th:text="${flash}"></div>
             <div th:if="${error}" class="alert alert-danger py-2 px-3 small" th:text="${error}"></div>
 
-            <div class="alert alert-info py-2 px-3 small">الغرض والمدينة شرطان أساسيان: بدونهما لا توجد مطابقة. بقية المعايير لها وزن، ومجموع النقاط من 100 (تُحتسب نسبةً إلى مجموع الأوزان). معيار لم يحدده الطلب يأخذ وزنه كاملًا.</div>
+            <div class="alert alert-info py-2 px-3 small">معايير المطابقة: ستة معايير إلزامية يجب أن تتطابق 100% (نوع العقار، الغرض، الاستخدام، المنطقة والمدينة، الحي). ثم تُحسب النسبة من السعر (50%) والمساحة (50%) فقط، ويجب وجودهما في الطلب والعرض. عدد الغرف وعمر العقار وغيرها للعرض فقط ولا تؤثر على النتيجة. «مطابق» = 100%.</div>
             <form method="post" th:action="@{/vault/matches/settings}" class="card section-card" style="max-width:680px">
                 <div class="row g-3">
                     <div class="col-md-6" th:each="k : ${keys}"><label class="form-label" th:text="${k[1]}"></label>
